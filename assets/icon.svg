@@ -1,0 +1,20 @@
+<svg width="96" height="96" viewBox="0 0 96 96" xmlns="http://www.w3.org/2000/svg">
+  <!-- Latar gelap -->
+  <rect width="96" height="96" fill="#1A1A1A"/>
+  
+  <!-- Motif overlay kanan 50%: segitiga kait dengan persegi kanan -->
+  <!-- Bagian kiri:abu-abu, bagian kanan: teal accent -->
+  <path d="M0 0 L0 96 L48 96 L48 48 L96 48 L96 0 Z" fill="#2D2D2D"/>
+  <path d="M48 0 L96 0 L96 48 L48 48 Z" fill="#00695C"/>
+  
+  <!-- Abstraksi playback: tombol play di area penggabungan -->
+  <path d="M56 50 L64 42 L64 58 Z" fill="#FFFFFF"/>
+  <path d="M56 58 L64 70 L64 58 Z" fill="#FFFFFF"/>
+  
+  <!-- Detail geometris halus -->
+  <circle cx="24" cy="24" r="4" fill="#80CBC4"/>
+  <circle cx="72" cy="72" r="4" fill="#80CBC4"/>
+  
+  <!-- Border ring minimal -->
+  <circle cx="48" cy="48" r="36" fill="none" stroke="#00695C" stroke-width="1"/>
+</svg>

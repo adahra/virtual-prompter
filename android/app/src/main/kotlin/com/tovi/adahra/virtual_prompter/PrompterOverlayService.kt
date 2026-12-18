@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.provider.Settings
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
@@ -49,6 +50,13 @@ class PrompterOverlayService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            if (!Settings.canDrawOverlays(this)) {
+                stopSelf()
+                return START_NOT_STICKY
+            }
+        }
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             startForegroundNotification()
         }
@@ -59,7 +67,7 @@ class PrompterOverlayService : Service() {
         } else {
             scriptView?.text = script
         }
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
     private fun startForegroundNotification() {
@@ -245,6 +253,7 @@ class PrompterOverlayService : Service() {
     override fun onDestroy() {
         scrolling = false
         handler.removeCallbacks(scrollRunnable)
+        handler.removeCallbacksAndMessages(null)
         overlayView?.let {
             try {
                 windowManager?.removeView(it)

@@ -1,0 +1,23 @@
+import 'package:flutter/services.dart';
+
+const String _channelName = 'com.tovi.adahra.virtual_prompter/overlay';
+
+class OverlayChannel {
+  static const MethodChannel _channel = MethodChannel(_channelName);
+
+  Future<bool> hasPermission() async {
+    return await _channel.invokeMethod<bool>('hasPermission') ?? false;
+  }
+
+  Future<void> requestPermission() async {
+    await _channel.invokeMethod<void>('requestPermission');
+  }
+
+  Future<void> startOverlay(String script) async {
+    await _channel.invokeMethod<void>('startOverlay', {'script': script});
+  }
+
+  Future<void> stopOverlay() async {
+    await _channel.invokeMethod<void>('stopOverlay');
+  }
+}

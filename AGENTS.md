@@ -45,7 +45,7 @@ Dart analyzer excludes `build/**` and `android/**` (see `analysis_options.yaml`)
 - **Language**: UI strings are Indonesian.
 - **Channel name**: `com.tovi.adahra.virtual_prompter/overlay` — keep Dart and Kotlin in sync.
 - **Overlay constraints**: No external packages for overlay; `FLAG_NOT_FOCUSABLE` prevents focus stealing; touches outside overlay pass through; overlay buttons remain tappable.
-- **Foreground service**: Required from Android O+; created only on O+; no `foregroundServiceType="specialUse"` / `FOREGROUND_SERVICE_SPECIAL_USE` (excluded to avoid crashes on old Android).
+- **Foreground service**: Required from Android O+; created only on O+; declares `android:foregroundServiceType="specialUse"` in manifest (required on Android 14+/API 34+, ignored on older API levels — no crash risk).
 - **Permissions**: `SYSTEM_ALERT_WINDOW` must be granted manually; app routes to `Settings.ACTION_MANAGE_OVERLAY_PERMISSION` and reports via `hasPermission`.
 - **Window type**: `TYPE_APPLICATION_OVERLAY` on API 26+, `TYPE_PHONE` on ≤ 25 (using O+ type on older crashes).
 
@@ -57,6 +57,7 @@ Dart analyzer excludes `build/**` and `android/**` (see `analysis_options.yaml`)
 | `android/app/src/main/kotlin/com/tovi/adahra/virtual_prompter/MainActivity.kt` | Channel handler, permission check, service lifecycle |
 | `android/app/src/main/kotlin/com/tovi/adahra/virtual_prompter/PrompterOverlayService.kt` | Native overlay UI, auto-scroll, window management |
 | `test/widget_test.dart` | Widget smoke test (TextField + both buttons render) |
+| `test/overlay_service_test.dart` | Unit tests for OverlayChannel & OverlayService (8 tests) |
 | `pubspec.yaml` | Dependencies (`material_ui: ^1.1.0`, `cupertino_icons: ^2.0.0`, `flutter_lints: ^6.0.0`) |
 | `android/app/build.gradle.kts` | App-level Gradle (namespace, applicationId, minSdk via `flutter.minSdkVersion`) |
 | `android/build.gradle.kts` / `settings.gradle.kts` | Project-level Gradle (AGP 9.3.1, Kotlin 2.4.20, Java 17) |
@@ -85,5 +86,5 @@ Dart analyzer excludes `build/**` and `android/**` (see `analysis_options.yaml`)
 - **Framework**: `flutter_test` with `material_ui` import (per project convention).
 - **Test file**: `test/widget_test.dart` — single smoke test: pumps `MyApp`, asserts `TextField`, "Mulai (Layar Kanan)" button, "Tutup" button render.
 - **No mocks/helpers**: Pure widget test; no native overlay mocking, no `mockito`.
-- **Run**: `flutter test` (all), `flutter test test/widget_test.dart` (single file), `flutter test --plain-name 'Prompter UI renders input and control buttons'` (by name).
+- **Run**: `flutter test` (all), `flutter test test/widget_test.dart` (widget smoke test), `flutter test test/overlay_service_test.dart` (unit tests for channel/service layer).
 - **Coverage**: No automated coverage of native overlay — must be verified on device (permission prompt, overlay on right half, touch passthrough, auto-scroll, foreground notification).

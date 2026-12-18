@@ -5,8 +5,8 @@ Membuat efek "layar belah" (split-screen) virtual untuk perangkat Android lama (
 
 ### Tugas yang Harus Dikerjakan di Proyek Ini
 1. **Periksa `package` dan `build.gradle` / `build.gradle.kts`:**
-   - Sesuaikan `minSdk` menjadi `21` (Android 5.0 Lollipop).
-   - Pastikan nama `package` di file Kotlin baru sama persis dengan `package` di `MainActivity.kt` yang sudah ada.
+   - `minSdk` menggunakan `flutter.minSdkVersion` (saat ini 24 dengan Flutter terpasang). Pin `minSdk = 21` eksplisit di `android/app/build.gradle.kts` jika dukungan API 21 benar-benar diperlukan.
+   - Pastikan nama `package` di file Kotlin baru sama persis dengan `package` di `MainActivity.kt` yang sudah ada (`com.tovi.adahra.virtual_prompter`).
 2. **Update `android/app/src/main/AndroidManifest.xml`:**
    - Tambahkan izin `SYSTEM_ALERT_WINDOW` dan `FOREGROUND_SERVICE`.
    - Daftarkan `<service android:name=".PrompterOverlayService" android:enabled="true" android:exported="false" />`.
@@ -22,9 +22,13 @@ Membuat efek "layar belah" (split-screen) virtual untuk perangkat Android lama (
    - Baris tombol kontrol ringkas di bagian bawah panel: **Play / Pause**, kecepatan scroll (**Spd- / Spd+**), ukuran font (**A- / A+**), dan **Tutup** (`stopSelf()`).
    - Bersihkan callback `Handler` dan hapus view dari `WindowManager` dengan aman di `onDestroy()`.
 4. **Update `MainActivity.kt`:**
-   - Tambahkan `MethodChannel` (`com.example.virtual_prompter/overlay`) dengan method: `hasPermission`, `requestPermission`, `startOverlay` (terima argumen `script`, jalankan service sesuai versi Android, lalu panggil `moveTaskToBack(true)`), dan `stopOverlay`.
+   - Tambahkan `MethodChannel` (`com.tovi.adahra.virtual_prompter/overlay`) dengan method: `hasPermission`, `requestPermission`, `startOverlay` (terima argumen `script`, jalankan service sesuai versi Android, lalu panggil `moveTaskToBack(true)`), dan `stopOverlay`.
+   - Gunakan `package:material_ui/material_ui.dart` untuk Material components, **bukan** `package:flutter/material.dart`.
 5. **Update `lib/main.dart`:**
    - UI dark mode sederhana dengan `TextField` multi-baris untuk menempel naskah, tombol **"Mulai (Layar Kanan)"**, dan tombol **"Tutup"**.
    - Cek izin overlay sebelum menjalankan service dan tampilkan `SnackBar` jika izin belum aktif atau terjadi `PlatformException`.
+   - Arsitektur dipisah: `lib/src/channel/overlay_channel.dart`, `lib/src/service/overlay_service.dart`, `lib/src/ui/prompter_home_page.dart`.
 6. **Verifikasi:**
    - Jalankan `flutter build apk --debug` untuk memastikan tidak ada error kompilasi.
+   - `flutter analyze` → 0 issue.
+   - `flutter test` → semua lulus.
