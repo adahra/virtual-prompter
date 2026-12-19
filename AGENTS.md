@@ -78,7 +78,6 @@ Dart analyzer excludes `build/**` and `android/**` (see `analysis_options.yaml`)
 
 ## Known Issues (from AUDIT_FLUTTER.md)
 
-- **minSdk**: Currently `flutter.minSdkVersion` (resolves to **24**) in `android/app/build.gradle.kts`. Spec requires `minSdk = 21` explicitly — pin this to avoid install blocks on API 21–23 devices.
 - **Overlay native tests**: 0 unit tests for `PrompterOverlayService` or `MainActivity`; only `flutter_test` widget + 8 OverlayChannel/service unit tests exist. Manual device verification needed for drag, pinch, modal countdown, touch passthrough.
 - **Date/time header**: Format `EEE, dd MMM HH:mm` in Indonesian `Locale("id", "ID")`, refreshed every minute via `Handler`.
 
