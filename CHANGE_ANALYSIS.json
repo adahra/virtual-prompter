@@ -1,0 +1,14 @@
+{
+  "summary": "AGENTS.md reformatted with cleaned tables, removed obsolete Overlay Specification section, updated notes; README.md substantially revised; SYSTEM.md deleted; PrompterOverlayService.kt switched from MATCH_PARENT to WRAP_CONTENT window params, added centered initial positioning, and dragHandle visibility in state transitions.",
+  "highlights": [
+    "AGENTS.md: Removed detailed Overlay Specification section; reformatted tables without pipe borders; moved Known Issues to top level; added notes about SYSTEM.md/AUDIT_FLUTTER.md existence; removed img_desain reference (directory does not exist)",
+    "README.md: Major restructuring of feature list and directory table; added notes about deleted SYSTEM.md and missing img_desain; reorganized test commands",
+    "SYSTEM.md: File deleted entirely (33 lines previously existed in project root)",
+    "PrompterOverlayService.kt: Root FrameLayout layout params changed from MATCH_PARENT to WRAP_CONTENT; card gravity=CENTER removed; dragHandle added after cardView in root.addView order; WindowManager params changed from MATCH_PARENT to WRAP_CONTENT; initial position now calculated as centered offset (initialX/initialY) instead of (0,0); minimize/restore state now toggles dragHandle visibility alongside cardView"
+  ],
+  "risks": [
+    "WRAP_CONTENT window params may change overlay size/positioning on some devices; initial centered position depends on runtime screen dimensions",
+    "DragHandle visibility toggle in minimize/restore state must stay in sync with card visibility to avoid UI inconsistency",
+    "Loss of Overlay Specification section from AGENTS.md may reduce onboarding clarity for new contributors referencing full requirements"
+  ]
+}
