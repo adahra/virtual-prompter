@@ -339,8 +339,10 @@ class PrompterOverlayService : Service() {
 
     // Script / paragraph helpers
     private fun resetScriptState(script: String) {
-        paragraphs = script.split("\n\n").filter { it.trim().isNotEmpty() }
-            .ifEmpty { listOf(script) }
+        paragraphs = script.split("\n\n")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .ifEmpty { listOf(script.trim()) }
         currentParagraphIndex = 0
         scrollView?.scrollTo(0, 0)
     }
