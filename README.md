@@ -1,11 +1,11 @@
 # Virtual Prompter
 
-Aplikasi Flutter Android yang menampilkan naskah teleprompter sebagai *overlay* sistem di **sisi kanan layar (50% lebar)**, sementara **sisi kiri layar** tetap interaktif untuk aplikasi di belakangnya (Kamera, Browser, Zoom, dll.). Dibangun untuk perangkat Android lama yang tidak memiliki fitur split-screen bawaan. Seluruh kode overlay menggunakan Kotlin native via `MethodChannel` — **tanpa paket eksternal di `pubspec.yaml`**.
+Aplikasi Flutter Android yang menampilkan naskah teleprompter sebagai *widget overlay* sistem yang **terapung, dapat diatur ulang posisinya (drag), dan dapat diubah ukurannya (scale)** — posisi default di **tengah layar**, sementara sisanya tetap interaktif untuk aplikasi di belakangnya (Kamera, Browser, Zoom, dll.). Dibangun untuk perangkat Android lama yang tidak memiliki fitur split-screen bawaan. Seluruh kode overlay menggunakan Kotlin native via `MethodChannel` — **tanpa paket eksternal di `pubspec.yaml`**.
 
 ## Fitur Utama
 
 - UI Flutter dark mode (tema gelap, aksen teal) dengan `TextField` multibaris untuk menempel naskah.
-- Tombol **"Mulai (Layar Kanan)"**: memeriksa izin overlay, meminta izin jika belum ada, lalu memulai overlay.
+- Tombol **"Mulai (Layar Kanan)"**: memeriksa izin overlay, meminta izin jika belum ada, lalu memulai overlay widget.
 - Tombol **"Tutup"**: menghentikan service overlay.
 - `MethodChannel` `com.tovi.adahra.virtual_prompter/overlay` dengan method:
   - `hasPermission` — cek status `SYSTEM_ALERT_WINDOW`
@@ -13,15 +13,20 @@ Aplikasi Flutter Android yang menampilkan naskah teleprompter sebagai *overlay* 
   - `startOverlay` (argumen `script`: teks naskah) — jalankan `PrompterOverlayService`, lalu `moveTaskToBack(true)`
   - `stopOverlay` — hentikan service
 - Service foreground Android (`PrompterOverlayService`):
-  - Jendela `WindowManager` di sisi kanan: `Gravity.END | Gravity.TOP`, lebar `screenWidth/2`, tinggi `MATCH_PARENT`
+  - Jendela `WindowManager` full screen (latar translumen), overlay **terapung di tengah** secara default
   - Tipe jendela: `TYPE_APPLICATION_OVERLAY` (Android 8+ / API 26+), fallback `TYPE_PHONE` (API ≤ 25)
-  - `FLAG_NOT_FOCUSABLE` — sentuhan di luar overlay tembus ke aplikasi di belakang (*touch passthrough*)
+  - `FLAG_NOT_FOCUSABLE` + `FLAG_NOT_TOUCH_MODAL` — sentuhan di luar widget tembus ke aplikasi di belakang (*touch passthrough*)
+  - **Drag handle** (lingkaran 24dp, kiri atas widget): geser widget ke mana saja di layar
+  - **Pinch-to-scale**: jempol dua jari pada kartu naskah untuk ubah ukuran (min 200dp, max 90% layar)
+  - Header dengan tanggal + waktu (`EEE, dd MMM HH:mm`, locale Indonesia), diperbarui setiap menit
   - `ScrollView` + `TextView` naskah, auto-scroll via `Handler` + `Runnable` (~16 ms)
-  - Kontrol di dalam overlay: **Play / Pause**, **Spd− / Spd+** (kecepatan scroll), **A− / A+** (ukuran font), **Tutup** (`stopSelf()`)
+  - Bar kontrol (media-style): **✕ Tutup**, **⏮ Paragraf Sebelum**, **▶/⏸ Main/Jeda**, **⏭ Parabraf Berikutnya**, **↻ Mulai Ulang**, **⚙️ Pengaturan**
+  - Panel pengaturan: ukuran huruf (seekbar), kecepatan scroll (seekbar)
+  - Modal skrip selesai: "Skrip selesai" + hitung mundur 5 detik, tombol [Mulai lagi] [Akhir], auto-restart 5 detik
   - Notifikasi foreground (API 26+) agar overlay tetap hidup di background
   - Pembersihan aman di `onDestroy()`: hapus callback, hapus view dari `WindowManager`
 - Izin `SYSTEM_ALERT_WINDOW` + `FOREGROUND_SERVICE` dideklarasikan di `AndroidManifest.xml`
-- **Tidak** menggunakan `foregroundServiceType="specialUse"` / `FOREGROUND_SERVICE_SPECIAL_USE` (dihindari agar tidak *crash* di Android lama)
+- `foregroundServiceType="specialUse"` dideklarasikan di `AndroidManifest.xml` (API 14+, diabaikan di Android lama)
 - Widget test: memverifikasi render `TextField` dan kedua tombol kontrol
 
 ## Prasyarat & Instalasi
@@ -57,14 +62,14 @@ Tidak ada paket eksternal untuk fitur overlay; seluruh kode native ditulis di Ko
 
 **Build Android** (`android/app/build.gradle.kts`):
 - `namespace` / `applicationId`: `com.tovi.adahra.virtual_prompter`
-- `minSdk`: **menggunakan `flutter.minSdkVersion`** (saat ini = 24 dengan Flutter terpasang; dokumentasi lama menyebut 21 — pin `minSdk = 21` eksplisit jika perlu dukungan API 21)
+- `minSdk`: **21** (dipin eksplisit di `defaultConfig`)
 - `compileSdk` / `targetSdk`: mengikuti Flutter
 - Java/Kotlin target: Java 17
 
 **Manifest** (`android/app/src/main/AndroidManifest.xml`):
 - Izin: `android.permission.SYSTEM_ALERT_WINDOW`, `android.permission.FOREGROUND_SERVICE`
 - Activity: `.MainActivity` (`exported="true"`, `launchMode="singleTop"`, `android:resizeableActivity="true"`)
-- Service: `.PrompterOverlayService` (`enabled="true"`, `exported="false"`)
+- Service: `.PrompterOverlayService` (`enabled="true"`, `exported="false"`, `foregroundServiceType="specialUse"`)
 - Query: `PROCESS_TEXT` intent
 
 ## Cara Menjalankan & Pengujian
@@ -93,7 +98,7 @@ flutter test test/widget_test.dart # file tertentu
 flutter test --plain-name 'Prompter UI renders input and control buttons' # berdasarkan nama
 ```
 
-Test memverifikasi `TextField`, tombol "Mulai (Layar Kanan)", dan tombol "Tutup" dirender benar. **Tidak ada coverage otomatis untuk overlay native** — verifikasi manual di perangkat: prompt izin, overlay di kanan, touch passthrough, auto-scroll, notifikasi foreground.
+Test memverifikasi `TextField`, tombol "Mulai (Layar Kanan)", dan tombol "Tutup" dirender benar. **Tidak ada coverage otomatis untuk overlay native** — verifikasi manual di perangkat: prompt izin, overlay apung di tengah, drag handle, pinch-to-scale, touch passthrough, auto-scroll, modal skrip selesai, notifikasi foreground.
 
 ### Analisis kode statis
 
@@ -110,25 +115,33 @@ Mengikuti `analysis_options.yaml` (`package:flutter_lints/flutter.yaml`, mengecu
 ├── lib/
 │   └── main.dart                          # Entry point & UI Flutter (tema gelap, TextField, tombol)
 ├── test/
-│   └── widget_test.dart                   # Widget test smoke (TextField + 2 tombol)
+│   ├── widget_test.dart                   # Widget test smoke (TextField + 2 tombol)
+│   └── overlay_service_test.dart          # Unit tests untuk OverlayChannel & OverlayService (8 test)
 ├── android/
 │   ├── app/
-│   │   ├── build.gradle.kts               # Config Android (namespace, applicationId, minSdk via flutter.minSdkVersion)
+│   │   ├── build.gradle.kts               # Config Android (namespace, applicationId, minSdk = 21)
 │   │   └── src/main/
 │   │       ├── AndroidManifest.xml        # Izin overlay, foreground service, deklarasi service
 │   │       └── kotlin/com/tovi/adahra/virtual_prompter/
 │   │           ├── MainActivity.kt        # FlutterActivity + MethodChannel handler
-│   │           └── PrompterOverlayService.kt # Foreground service + jendela overlay kanan
+│   │           └── PrompterOverlayService.kt # Foreground service + jendela overlay terapung
 │   ├── build.gradle.kts                   # Project-level (AGP 9.3.1, Kotlin 2.4.20, Java 17)
 │   └── settings.gradle.kts
 ├── pubspec.yaml                           # Metadata & dependensi
 ├── pubspec.lock                           # Lockfile dependensi
 ├── analysis_options.yaml                  # Konfigurasi Dart analyzer
 ├── CLAUDE.md                              # Panduan agent (arsitektur, constraint, command)
-└── README.md                              # Dokumentasi proyek (file ini)
+├── README.md                              # Dokumentasi proyek (file ini)
+└── PROMPT.md                              # Spesifikasi implementasi (stale di beberapa bagian)
 ```
 
 ---
 
-**Catatan dokumentasi (drift):**  
-- `PROMPT.md` menyebut `minSdk = 21` dan channel `com.example.virtual_prompter/overlay`; keduanya **stale**. Implementasi aktual: `flutter.minSdkVersion` (=24 saat ini) dan channel `com.tovi.adahra.virtual_prompter/overlay`.
+**Perubahan terbaru (redesign overlay):**
+
+- Overlay sekarang **terapung di tengah layar** (bukan sisi kanan 50%), bisa di-drag dan di-scale
+- Header baru: tanggal + waktu (Indonesia) tanpa cuaca
+- Bar kontrol baru: media-style (✕, ⏮, ▶/⏸, ⏭, ↻, ⚙️) mengganti kontrol lama (Spd-/Spd+, A-/A+)
+- Panel pengaturan & modal skrip selesai ditambahkan
+- `minSdk` dipin eksplisit ke 21
+- `foregroundServiceType="specialUse"` ditambahkan di manifest
