@@ -39,19 +39,19 @@ class PrompterOverlayService : Service() {
     }
 
     // State machine
-    private enum class State { IDLE, PLAYING, PAUSED, FINISHED }
+    private enum class State { IDLE, PLAYING, PAUSED, MINIMIZED }
 
     // View references
     private var windowManager: WindowManager? = null
     private var overlayView: View? = null
     private var cardView: View? = null
     private var dragHandle: View? = null
+    private var minimizedCircle: View? = null
     private var scrollView: ScrollView? = null
     private var scriptView: TextView? = null
     private var headerText: TextView? = null
     private var playPauseBtn: Button? = null
     private var settingsPanel: View? = null
-    private var finishedModal: View? = null
     private var overlayParams: WindowManager.LayoutParams? = null
 
     // Playback state
@@ -60,7 +60,6 @@ class PrompterOverlayService : Service() {
     private var currentParagraphIndex = 0
     private var scrollSpeedPx = 2
     private var fontSizeSp = 18f
-    private var countdownSeconds = 5
 
     // Drag / scale state
     private val scaleGestureDetector by lazy {
@@ -79,7 +78,6 @@ class PrompterOverlayService : Service() {
         override fun run() {
             if (state == State.PLAYING) {
                 scrollView?.scrollBy(0, scrollSpeedPx)
-                checkScriptEnd()
                 handler.postDelayed(this, 16L)
             }
         }
@@ -89,18 +87,6 @@ class PrompterOverlayService : Service() {
         override fun run() {
             updateDateTimeHeader()
             handler.postDelayed(this, 60_000L)
-        }
-    }
-
-    private val countdownRunnable = object : Runnable {
-        override fun run() {
-            if (state != State.FINISHED) return
-            countdownSeconds--
-            if (countdownSeconds <= 0) {
-                onMulaiLagi()
-            } else {
-                handler.postDelayed(this, 1_000L)
-            }
         }
     }
 
@@ -265,6 +251,7 @@ class PrompterOverlayService : Service() {
         val btnPlayPause = makeIconButton("▶")
         val btnNext = makeIconButton("⏭")
         val btnRestart = makeIconButton("↻")
+        val btnMinimize = makeIconButton("➖")
         val btnSettings = makeIconButton("⚙")
 
         playPauseBtn = btnPlayPause
@@ -274,9 +261,10 @@ class PrompterOverlayService : Service() {
         btnPlayPause.setOnClickListener { onPlayPause() }
         btnNext.setOnClickListener { onNext() }
         btnRestart.setOnClickListener { onRestart() }
+        btnMinimize.setOnClickListener { onMinimize() }
         btnSettings.setOnClickListener { toggleSettingsPanel() }
 
-        listOf(btnClose, btnPrev, btnPlayPause, btnNext, btnRestart, btnSettings).forEach { btn ->
+        listOf(btnClose, btnPrev, btnPlayPause, btnNext, btnRestart, btnMinimize, btnSettings).forEach { btn ->
             controlBar.addView(btn, LinearLayout.LayoutParams(
                 (48 * density).toInt(),
                 (48 * density).toInt()
@@ -293,11 +281,6 @@ class PrompterOverlayService : Service() {
         this.settingsPanel = settingsPanel
         inner.addView(settingsPanel)
 
-        // Finished modal - GONE initially
-        val finishedModal = buildFinishedModal(density)
-        this.finishedModal = finishedModal
-        inner.addView(finishedModal)
-
         cardView.addView(inner)
 
         // Pinch-to-scale on card
@@ -308,6 +291,24 @@ class PrompterOverlayService : Service() {
 
         root.addView(dragHandle)
         root.addView(cardView)
+
+        // Minimized circle - initially GONE, appears when minimized
+        val minSize = (56 * density).toInt()
+        val minimizedCircle = View(this).apply {
+            layoutParams = FrameLayout.LayoutParams(minSize, minSize).apply {
+                gravity = Gravity.CENTER
+            }
+            background = GradientDrawable().apply {
+                setShape(GradientDrawable.OVAL)
+                setColor(Color.parseColor("#CC000000"))
+                setStroke((2 * density).toInt(), Color.parseColor("#FFFFFF"))
+            }
+            // Drag + tap to restore (handled in minimizedDragListener)
+            setOnTouchListener(minimizedDragListener)
+            visibility = View.GONE
+        }
+        this.minimizedCircle = minimizedCircle
+        root.addView(minimizedCircle)
 
         // WindowManager params - full screen, NOT_FOCUSABLE for passthrough
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -347,16 +348,6 @@ class PrompterOverlayService : Service() {
         scrollView?.scrollTo(0, 0)
     }
 
-    private fun checkScriptEnd() {
-        if (state != State.PLAYING) return
-        val sv = scrollView ?: return
-        val bottom = sv.height + sv.scrollY
-        val contentBottom = sv.getChildAt(0)?.height ?: 0
-        if (bottom >= contentBottom - 50) {
-            setState(State.FINISHED)
-        }
-    }
-
     private fun seekToParagraph(index: Int) {
         if (paragraphs.isEmpty()) return
         currentParagraphIndex = index.coerceIn(0, paragraphs.size - 1)
@@ -372,10 +363,18 @@ class PrompterOverlayService : Service() {
         when (newState) {
             State.PLAYING -> startAutoScroll()
             State.PAUSED -> stopAutoScroll()
-            State.FINISHED -> showFinishedModal()
             State.IDLE -> {
                 stopAutoScroll()
-                hideFinishedModal()
+                // Restore: show card, hide minimized circle
+                cardView?.visibility = View.VISIBLE
+                minimizedCircle?.visibility = View.GONE
+            }
+            State.MINIMIZED -> {
+                stopAutoScroll()
+                settingsPanel?.visibility = View.GONE
+                // Minimize: hide card, show minimized circle at card's position (center of root)
+                cardView?.visibility = View.GONE
+                minimizedCircle?.visibility = View.VISIBLE
             }
         }
         updatePlayPauseButton()
@@ -400,20 +399,14 @@ class PrompterOverlayService : Service() {
 
     // Actions
     private fun onPlayPause() {
-        if (state == State.FINISHED) {
-            onMulaiLagi()
-        } else {
-            setState(if (state == State.PLAYING) State.PAUSED else State.PLAYING)
-        }
+        setState(if (state == State.PLAYING) State.PAUSED else State.PLAYING)
     }
 
     private fun onPrev() {
-        if (state == State.FINISHED) return
         seekToParagraph(currentParagraphIndex - 1)
     }
 
     private fun onNext() {
-        if (state == State.FINISHED) return
         seekToParagraph(currentParagraphIndex + 1)
     }
 
@@ -422,21 +415,16 @@ class PrompterOverlayService : Service() {
         setState(State.PLAYING)
     }
 
-    private fun onMulaiLagi() {
-        handler.removeCallbacks(countdownRunnable)
-        seekToParagraph(0)
-        setState(State.PLAYING)
-        hideFinishedModal()
-    }
-
-    private fun onAkhir() {
-        handler.removeCallbacks(countdownRunnable)
-        stopSelf()
-    }
-
     private fun toggleSettingsPanel() {
         settingsPanel?.visibility = if (settingsPanel?.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-        finishedModal?.visibility = View.GONE
+    }
+
+    private fun onMinimize() {
+        setState(State.MINIMIZED)
+    }
+
+    private fun onRestore() {
+        setState(State.IDLE)
     }
 
     // UI builders
@@ -548,6 +536,19 @@ class PrompterOverlayService : Service() {
         }
         panel.addView(speedSeek)
 
+        // Drag-to-move hint row
+        val dragRow = TextView(this).apply {
+            text = "⇋  Seret layar untuk pindah"
+            setTextColor(Color.WHITE)
+            textSize = 12f
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            setPadding(0, (8 * density).toInt(), 0, (8 * density).toInt())
+        }
+        panel.addView(dragRow)
+
         val btnClose = Button(this).apply {
             text = "Tutup"
             isAllCaps = false
@@ -563,136 +564,6 @@ class PrompterOverlayService : Service() {
         panel.addView(btnClose)
 
         return panel
-    }
-
-    private fun buildFinishedModal(density: Float): FrameLayout {
-        val modal = FrameLayout(this).apply {
-            layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT
-            )
-            visibility = View.GONE
-        }
-
-        val backdrop = View(this).apply {
-            layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT
-            )
-            setBackgroundColor(Color.parseColor("#66000000"))
-        }
-        modal.addView(backdrop)
-
-        val card = FrameLayout(this).apply {
-            val w = (screenWidthDp() * 0.85 * density).toInt()
-            val h = (260 * density).toInt()
-            layoutParams = FrameLayout.LayoutParams(w, h).apply {
-                gravity = Gravity.CENTER
-            }
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#AA000000"))
-                cornerRadius = (16 * density).toFloat()
-            }
-        }
-        modal.addView(card)
-
-        val inner = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT
-            )
-            gravity = Gravity.CENTER
-            setPadding((20 * density).toInt(), (20 * density).toInt(), (20 * density).toInt(), (20 * density).toInt())
-        }
-        card.addView(inner)
-
-        val title = TextView(this).apply {
-            text = "Skrip selesai"
-            setTextColor(Color.WHITE)
-            textSize = 18f
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-            gravity = Gravity.CENTER
-        }
-        inner.addView(title)
-
-        val countdown = TextView(this).apply {
-            text = "Akan memulai lagi dalam 5 detik"
-            setTextColor(Color.parseColor("#00E676"))
-            textSize = 14f
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-            gravity = Gravity.CENTER
-            setPadding(0, (8 * density).toInt(), 0, (16 * density).toInt())
-        }
-        inner.addView(countdown)
-
-        val btnRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
-            gravity = Gravity.CENTER
-        }
-        inner.addView(btnRow)
-
-        val btnMulaiLagi = Button(this).apply {
-            text = "Mulai lagi"
-            isAllCaps = false
-            textSize = 14f
-            setTextColor(Color.WHITE)
-            setPadding((16 * density).toInt(), (8 * density).toInt(), (16 * density).toInt(), (8 * density).toInt())
-            setOnClickListener { onMulaiLagi() }
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#00E676"))
-                cornerRadius = 8f
-            }
-        }
-        btnRow.addView(btnMulaiLagi)
-
-        val btnAkhir = Button(this).apply {
-            text = "Akhir"
-            isAllCaps = false
-            textSize = 14f
-            setTextColor(Color.WHITE)
-            setPadding((16 * density).toInt(), (8 * density).toInt(), (16 * density).toInt(), (8 * density).toInt())
-            setOnClickListener { onAkhir() }
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#FF5252"))
-                cornerRadius = 8f
-            }
-        }
-        btnRow.addView(btnAkhir)
-
-        // Store countdown text ref for updates
-        modal.tag = countdown
-
-        return modal
-    }
-
-    private fun updateCountdownText() {
-        val modal = finishedModal ?: return
-        val countdown = modal.tag as? TextView ?: return
-        countdown.text = "Akan memulai lagi dalam $countdownSeconds detik"
-    }
-
-    private fun showFinishedModal() {
-        countdownSeconds = 5
-        updateCountdownText()
-        finishedModal?.visibility = View.VISIBLE
-        handler.post(countdownRunnable)
-    }
-
-    private fun hideFinishedModal() {
-        handler.removeCallbacks(countdownRunnable)
-        finishedModal?.visibility = View.GONE
     }
 
     // Drag handle
@@ -717,6 +588,43 @@ class PrompterOverlayService : Service() {
                 true
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> true
+            else -> false
+        }
+    }
+
+    // Minimized circle drag listener
+    private val minimizedDragListener = View.OnTouchListener { _, event ->
+        when (event.action) {
+            MotionEvent.ACTION_DOWN -> {
+                dragStartX = event.rawX
+                dragStartY = event.rawY
+                initialParamsX = overlayParams?.x ?: 0
+                initialParamsY = overlayParams?.y ?: 0
+                true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val dx = (event.rawX - dragStartX).toInt()
+                val dy = (event.rawY - dragStartY).toInt()
+                val p = overlayParams
+                if (p != null) {
+                    p.x = initialParamsX + dx
+                    p.y = initialParamsY + dy
+                    windowManager?.updateViewLayout(overlayView, p)
+                }
+                true
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                // Detect tap vs drag: if movement small, it's a tap → restore
+                val dx = (event.rawX - dragStartX).toInt()
+                val dy = (event.rawY - dragStartY).toInt()
+                val touchSlop = resources.displayMetrics.density * 10 // ~10dp
+                if (Math.hypot(dx.toDouble(), dy.toDouble()) < touchSlop) {
+                    onRestore() // Tap → restore
+                    false // Allow click listener to also fire
+                } else {
+                    true // Drag → consumed
+                }
+            }
             else -> false
         }
     }
@@ -750,7 +658,6 @@ class PrompterOverlayService : Service() {
     override fun onDestroy() {
         stopAutoScroll()
         stopDateTimeUpdater()
-        handler.removeCallbacks(countdownRunnable)
         handler.removeCallbacksAndMessages(null)
         overlayView?.let {
             try {
@@ -766,7 +673,6 @@ class PrompterOverlayService : Service() {
         headerText = null
         playPauseBtn = null
         settingsPanel = null
-        finishedModal = null
         overlayParams = null
         super.onDestroy()
     }
