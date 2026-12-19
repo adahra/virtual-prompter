@@ -90,6 +90,7 @@ Dart analyzer excludes `build/**` and `android/**` (see `analysis_options.yaml`)
 | `android/build.gradle.kts` / `settings.gradle.kts` | Project-level Gradle (AGP 9.3.1, Kotlin 2.4.20, Java 17) |
 | `analysis_options.yaml` | Dart analyzer config (includes `flutter_lints`, excludes `build/**` and `android/**`) |
 | `README.md` | User-facing documentation |
+|`android/app/build.gradle.kts`|App-level Gradle (namespace, applicationId, `minSdk = 24` pinned explicitly in `defaultConfig`)|
 
 ## Runtime / Tooling Preferences
 
