@@ -16,14 +16,11 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  flutter_icons: ^0.5.0
+  integration_test:
+    sdk: flutter
   flutter_lints: ^6.0.0
 
 flutter:
   uses-material-design: true
   assets:
     - assets/icon.svg
-  flutter_icons:
-    android:
-      enable: true
-      icon: "assets/icon.svg"
