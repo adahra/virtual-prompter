@@ -7,7 +7,8 @@ void main() {
   testWidgets('Prompter UI renders input and control buttons', (WidgetTester tester) async {
     await tester.pumpWidget(const MyApp());
 
-    expect(find.text('Mulai (Layar Kanan)'), findsOneWidget);
+    expect(find.text('Mulai'), findsOneWidget);
+    expect(find.text('Pilih berkas'), findsOneWidget);
     expect(find.text('Tutup'), findsOneWidget);
     expect(find.byType(TextField), findsOneWidget);
   });
