@@ -154,8 +154,13 @@ class PrompterOverlayService : Service() {
 
         resetScriptState(script)
 
-        // Root FrameLayout (full screen, touch passthrough via flags)
-        val root = FrameLayout(this)
+        // Root FrameLayout (wraps content so touches outside window pass through)
+        val root = FrameLayout(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
 
         // Drag handle - 24dp circle, top-left corner, always visible
         val size = (24 * density).toInt()
@@ -177,9 +182,8 @@ class PrompterOverlayService : Service() {
         val cardWidth = (screenWidth * 0.8).toInt()
         val cardHeight = (screenHeight * 0.6).toInt()
         val cardView = FrameLayout(this).apply {
-            layoutParams = FrameLayout.LayoutParams(cardWidth, cardHeight).apply {
-                gravity = Gravity.CENTER
-            }
+            layoutParams = FrameLayout.LayoutParams(cardWidth, cardHeight)
+
             background = GradientDrawable().apply {
                 setColor(Color.parseColor("#88000000"))
                 cornerRadius = (16 * density).toFloat()
@@ -289,8 +293,8 @@ class PrompterOverlayService : Service() {
             true
         }
 
-        root.addView(dragHandle)
         root.addView(cardView)
+        root.addView(dragHandle)
 
         // Minimized circle - initially GONE, appears when minimized
         val minSize = (56 * density).toInt()
@@ -310,23 +314,25 @@ class PrompterOverlayService : Service() {
         this.minimizedCircle = minimizedCircle
         root.addView(minimizedCircle)
 
-        // WindowManager params - full screen, NOT_FOCUSABLE for passthrough
+        // WindowManager params - wrap content so touches outside pass through to apps below
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         } else {
             WindowManager.LayoutParams.TYPE_PHONE
         }
+        val initialX = ((screenWidth - cardWidth) / 2).coerceAtLeast(0)
+        val initialY = ((screenHeight - cardHeight) / 2).coerceAtLeast(0)
         overlayParams = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
             type,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = 0
-            y = 0
+            x = initialX
+            y = initialY
         }
 
         this.overlayView = root
@@ -367,13 +373,15 @@ class PrompterOverlayService : Service() {
                 stopAutoScroll()
                 // Restore: show card, hide minimized circle
                 cardView?.visibility = View.VISIBLE
+                dragHandle?.visibility = View.VISIBLE
                 minimizedCircle?.visibility = View.GONE
             }
             State.MINIMIZED -> {
                 stopAutoScroll()
                 settingsPanel?.visibility = View.GONE
-                // Minimize: hide card, show minimized circle at card's position (center of root)
+                // Minimize: hide card, show minimized circle
                 cardView?.visibility = View.GONE
+                dragHandle?.visibility = View.GONE
                 minimizedCircle?.visibility = View.VISIBLE
             }
         }
