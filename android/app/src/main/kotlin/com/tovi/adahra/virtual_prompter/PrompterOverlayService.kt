@@ -14,7 +14,6 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.provider.Settings
-import android.text.format.DateFormat
 import android.util.TypedValue
 import android.view.GestureDetector
 import android.view.Gravity
