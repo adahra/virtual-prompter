@@ -132,7 +132,6 @@ Mengikuti `analysis_options.yaml` (`package:flutter_lints/flutter.yaml`, mengecu
 ├── analysis_options.yaml                  # Konfigurasi Dart analyzer
 ├── CLAUDE.md                              # Panduan agent (arsitektur, constraint, command)
 ├── README.md                              # Dokumentasi proyek (file ini)
-└── PROMPT.md                              # Spesifikasi implementasi (stale di beberapa bagian)
 ```
 
 ---
