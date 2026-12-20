@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -14,12 +15,14 @@ class PrompterHomePage extends StatefulWidget {
 
 class _PrompterHomePageState extends State<PrompterHomePage> {
   final TextEditingController _controller = TextEditingController();
+  final TextEditingController _pathController = TextEditingController();
   final OverlayService _overlayService = OverlayService();
   bool _loadingFile = false;
 
   @override
   void dispose() {
     _controller.dispose();
+    _pathController.dispose();
     super.dispose();
   }
 
@@ -36,19 +39,30 @@ class _PrompterHomePageState extends State<PrompterHomePage> {
   Future<void> _pickFile() async {
     setState(() => _loadingFile = true);
     try {
+      // Step 1: Try custom file type picker (.txt, .docx, .pdf)
       final file = await _pickScriptFile();
-      if (!mounted || file == null) return;
+      if (!mounted) return;
+      if (file != null) {
+        final Uint8List bytes = await file.readAsBytes();
+        final text = extractTextFromFileBytes(file.name, bytes);
+        _controller.text = text;
+        _showMessage('Berkas dimuat: ${file.name}');
+        return;
+      }
+    } catch (_) {
+      // Falls through to step 3 if picker failed entirely
+    }
 
-      final Uint8List bytes = await file.readAsBytes();
-      final text = extractTextFromFileBytes(file.name, bytes);
-      _controller.text = text;
-      _showMessage('Berkas dimuat: ${file.name}');
-    } on FormatException catch (e) {
-      _showMessage(e.message);
-    } on PlatformException catch (e) {
-      _showMessage('Gagal memilih berkas: ${e.message ?? e.code}');
+    // Step 3 & 4: MANAGE_EXTERNAL_STORAGE fallback
+    try {
+      final hasManageExt = await _overlayService.hasManageExternalStorage();
+      if (hasManageExt) {
+        await _showPathInputDialog();
+      } else {
+        _showManageExternalStorageSnackBar();
+      }
     } catch (e) {
-      _showMessage('Gagal membaca berkas: $e');
+      _showMessage('Gagal memeriksa izin akses berkas: \$e');
     } finally {
       if (mounted) setState(() => _loadingFile = false);
     }
@@ -60,11 +74,67 @@ class _PrompterHomePageState extends State<PrompterHomePage> {
         type: FileType.custom,
         allowedExtensions: const ['txt', 'docx', 'pdf'],
       );
-    } catch (e) {
+    } catch (_) {
       // Fallback for devices without ACTION_OPEN_DOCUMENT handler
-      // (ActivityNotFoundException, PlatformException, or any error).
-      // User cancel returns null, not an exception.
       return FilePicker.pickFile(type: FileType.any);
+    }
+  }
+
+  void _showManageExternalStorageSnackBar() {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: const Text('Izinkan akses semua berkas?'),
+        action: SnackBarAction(
+          label: 'Izinkan',
+          onPressed: () async {
+            await _overlayService.requestManageExternalStorage();
+          },
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showPathInputDialog() async {
+    _pathController.clear();
+    final result = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Masukkan path berkas:'),
+        content: TextField(
+          controller: _pathController,
+          decoration: const InputDecoration(
+            hintText: '/storage/emulated/0/Download/script.txt',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, _pathController.text),
+            child: const Text('Buka'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || result == null || result.isEmpty) return;
+    await _loadFileByPath(result);
+  }
+
+  Future<void> _loadFileByPath(String path) async {
+    try {
+      final bytes = await File(path).readAsBytes();
+      final name = path.split('/').last;
+      final text = extractTextFromFileBytes(name, bytes);
+      _controller.text = text;
+      _showMessage('Berkas dimuat: $name');
+    } on FormatException catch (e) {
+      _showMessage(e.message);
+    } catch (e) {
+      _showMessage('Gagal membaca berkas: \$e');
     }
   }
 
