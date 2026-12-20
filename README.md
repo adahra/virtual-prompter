@@ -7,7 +7,7 @@ Fitur overlay dibangun dengan kode native Kotlin (`WindowManager` + foreground `
 ## Fitur Utama
 
 - UI Flutter mode gelap (tema teal) dengan `TextField` multibaris untuk menempel/menulis naskah.
-- Tombol **"Mulai (Layar Kanan)"**: cek izin overlay, minta izin jika belum diberikan, lalu mulai overlay.
+- Tombol **"Mulai"**: cek izin overlay, minta izin jika belum diberikan, lalu mulai overlay.
 - Tombol **"Tutup"**: menghentikan service overlay.
 - Tombol **"Pilih Berkas"**: ambil naskah dari file `.txt`, `.docx`, atau `.pdf` via file picker; jika picker tidak tersedia di perangkat, fallback pakai izin *All files access* (`MANAGE_EXTERNAL_STORAGE`) dengan entri path manual.
 - `MethodChannel` (`com.tovi.adahra.virtual_prompter/overlay`) dengan method:
