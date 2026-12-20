@@ -201,12 +201,21 @@ class PrompterOverlayService : Service() {
             setPadding((12 * density).toInt(), (12 * density).toInt(), (12 * density).toInt(), (12 * density).toInt())
         }
 
-        // Header bar - date + time (Indonesian)
-        val header = TextView(this).apply {
+        // Top bar - date/time header left, window controls right
+        val topBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             )
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+        val header = TextView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                0,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { weight = 1f }
             gravity = Gravity.CENTER
             textSize = 12f
             setTextColor(Color.WHITE)
@@ -214,7 +223,25 @@ class PrompterOverlayService : Service() {
         }
         updateDateTimeHeader()
         this.headerText = header
-        inner.addView(header)
+        topBar.addView(header)
+
+        val btnClose = makeIconButton("✕")
+        val btnMinimize = makeIconButton("➖")
+        val btnSettings = makeIconButton("⚙")
+        btnClose.setOnClickListener { stopSelf() }
+        btnMinimize.setOnClickListener { onMinimize() }
+        btnSettings.setOnClickListener { toggleSettingsPanel() }
+        listOf(btnClose, btnMinimize, btnSettings).forEach { btn ->
+            topBar.addView(btn, LinearLayout.LayoutParams(
+                buttonSizePx(density, screenWidth),
+                buttonSizePx(density, screenWidth)
+            ).apply {
+                val m = (4 * density).toInt()
+                setMargins(m, m, m, m)
+            })
+        }
+
+        inner.addView(topBar)
 
         // ScrollView + script TextView
         val sv = ScrollView(this).apply {
@@ -240,7 +267,7 @@ class PrompterOverlayService : Service() {
         sv.addView(scriptText)
         inner.addView(sv)
 
-        // Control bar - 6 icon buttons
+        // Control bar - playback buttons, bottom center
         val controlBar = LinearLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -250,31 +277,23 @@ class PrompterOverlayService : Service() {
             orientation = LinearLayout.HORIZONTAL
         }
 
-        val btnClose = makeIconButton("✕")
         val btnPrev = makeIconButton("⏮")
         val btnPlayPause = makeIconButton("▶")
         val btnNext = makeIconButton("⏭")
         val btnRestart = makeIconButton("↻")
-        val btnMinimize = makeIconButton("➖")
-        val btnSettings = makeIconButton("⚙")
 
         playPauseBtn = btnPlayPause
 
-        btnClose.setOnClickListener { stopSelf() }
         btnPrev.setOnClickListener { onPrev() }
         btnPlayPause.setOnClickListener { onPlayPause() }
         btnNext.setOnClickListener { onNext() }
         btnRestart.setOnClickListener { onRestart() }
-        btnMinimize.setOnClickListener { onMinimize() }
-        btnSettings.setOnClickListener { toggleSettingsPanel() }
 
-        listOf(btnClose, btnPrev, btnPlayPause, btnNext, btnRestart, btnMinimize, btnSettings).forEach { btn ->
-            controlBar.addView(btn, LinearLayout.LayoutParams(
-                (48 * density).toInt(),
-                (48 * density).toInt()
-            ).apply {
-                val m = (4 * density).toInt()
-                setMargins(m, m, m, m)
+        val btnSize = buttonSizePx(density, screenWidth)
+        val margin = (4 * density).toInt()
+        listOf(btnPrev, btnPlayPause, btnNext, btnRestart).forEach { btn ->
+            controlBar.addView(btn, LinearLayout.LayoutParams(btnSize, btnSize).apply {
+                setMargins(margin, margin, margin, margin)
             })
         }
 
@@ -436,6 +455,11 @@ class PrompterOverlayService : Service() {
     }
 
     // UI builders
+    private fun buttonSizePx(density: Float, screenWidth: Int): Int {
+        val byScreen = (screenWidth * 0.06).toInt()
+        return byScreen.coerceIn((36 * density).toInt(), (60 * density).toInt())
+    }
+
     private fun makeIconButton(label: String): Button {
         return Button(this).apply {
             text = label
