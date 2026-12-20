@@ -162,9 +162,13 @@ class PrompterOverlayService : Service() {
             )
         }
 
-        // Drag handle - 24dp circle, top-left corner, always visible
-        val size = (24 * density).toInt()
-        val dragHandle = View(this).apply {
+        // Drag handle - move icon, top-left corner, always visible
+        val size = (28 * density).toInt()
+        val dragHandle = TextView(this).apply {
+            text = "↔"
+            gravity = Gravity.CENTER
+            textSize = 14f
+            setTextColor(Color.WHITE)
             layoutParams = FrameLayout.LayoutParams(size, size).apply {
                 gravity = Gravity.TOP or Gravity.START
                 setMargins((8 * density).toInt(), (8 * density).toInt(), 0, 0)
@@ -225,13 +229,13 @@ class PrompterOverlayService : Service() {
         this.headerText = header
         topBar.addView(header)
 
-        val btnClose = makeIconButton("✕")
-        val btnMinimize = makeIconButton("➖")
         val btnSettings = makeIconButton("⚙")
-        btnClose.setOnClickListener { stopSelf() }
-        btnMinimize.setOnClickListener { onMinimize() }
+        val btnMinimize = makeIconButton("➖")
+        val btnClose = makeIconButton("✕")
         btnSettings.setOnClickListener { toggleSettingsPanel() }
-        listOf(btnClose, btnMinimize, btnSettings).forEach { btn ->
+        btnMinimize.setOnClickListener { onMinimize() }
+        btnClose.setOnClickListener { stopSelf() }
+        listOf(btnSettings, btnMinimize, btnClose).forEach { btn ->
             topBar.addView(btn, LinearLayout.LayoutParams(
                 buttonSizePx(density, screenWidth),
                 buttonSizePx(density, screenWidth)
@@ -316,7 +320,7 @@ class PrompterOverlayService : Service() {
         root.addView(dragHandle)
 
         // Minimized circle - initially GONE, appears when minimized
-        val minSize = (56 * density).toInt()
+        val minSize = (40 * density).toInt()
         val minimizedCircle = View(this).apply {
             layoutParams = FrameLayout.LayoutParams(minSize, minSize).apply {
                 gravity = Gravity.CENTER
