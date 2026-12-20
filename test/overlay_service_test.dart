@@ -181,5 +181,18 @@ void main() {
       await service.stopOverlay();
       expect(loggedCalls.any((c) => c.method == 'stopOverlay'), isTrue);
     });
+
+    test('hasManageExternalStorage delegates to channel', () async {
+      final service = OverlayService();
+      final result = await service.hasManageExternalStorage();
+      expect(result, isTrue);
+      expect(loggedCalls.any((c) => c.method == 'hasManageExternalStorage'), isTrue);
+    });
+
+    test('requestManageExternalStorage invokes channel method', () async {
+      final service = OverlayService();
+      await service.requestManageExternalStorage();
+      expect(loggedCalls.any((c) => c.method == 'requestManageExternalStorage'), isTrue);
+    });
   });
 }

@@ -16,4 +16,12 @@ class OverlayService {
   Future<void> stopOverlay() async {
     await _channel.stopOverlay();
   }
+
+  Future<bool> hasManageExternalStorage() async {
+    return await _channel.hasManageExternalStorage();
+  }
+
+  Future<void> requestManageExternalStorage() async {
+    await _channel.requestManageExternalStorage();
+  }
 }
