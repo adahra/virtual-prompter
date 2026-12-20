@@ -13,6 +13,14 @@ class OverlayChannel {
     await _channel.invokeMethod<void>('requestPermission');
   }
 
+  Future<bool> hasManageExternalStorage() async {
+    return await _channel.invokeMethod<bool>('hasManageExternalStorage') ?? false;
+  }
+
+  Future<void> requestManageExternalStorage() async {
+    await _channel.invokeMethod<void>('requestManageExternalStorage');
+  }
+
   Future<void> startOverlay(String script) async {
     await _channel.invokeMethod<void>('startOverlay', {'script': script});
   }

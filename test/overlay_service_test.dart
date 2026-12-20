@@ -22,6 +22,10 @@ void main() {
             return true;
           case 'requestPermission':
             return null;
+          case 'hasManageExternalStorage':
+            return true;
+          case 'requestManageExternalStorage':
+            return null;
           case 'startOverlay':
             return null;
           case 'stopOverlay':
@@ -65,6 +69,36 @@ void main() {
       expect(loggedCalls.first.method, equals('requestPermission'));
     });
 
+    test('hasManageExternalStorage returns true when platform returns true', () async {
+      final overlayChannel = OverlayChannel();
+      final result = await overlayChannel.hasManageExternalStorage();
+
+      expect(result, isTrue);
+      expect(loggedCalls, hasLength(1));
+      expect(loggedCalls.last.method, equals('hasManageExternalStorage'));
+    });
+
+    test('hasManageExternalStorage returns false when platform returns false', () async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (MethodCall call) async {
+        loggedCalls.add(call);
+        if (call.method == 'hasManageExternalStorage') return false;
+        return null;
+      });
+
+      final overlayChannel = OverlayChannel();
+      final result = await overlayChannel.hasManageExternalStorage();
+      expect(result, isFalse);
+    });
+
+    test('requestManageExternalStorage invokes correct method', () async {
+      final overlayChannel = OverlayChannel();
+      await overlayChannel.requestManageExternalStorage();
+
+      expect(loggedCalls, hasLength(1));
+      expect(loggedCalls.last.method, equals('requestManageExternalStorage'));
+    });
+
     test('startOverlay passes script argument', () async {
       const testScript = 'Test script content';
       final overlayChannel = OverlayChannel();
@@ -97,6 +131,10 @@ void main() {
           case 'hasPermission':
             return true;
           case 'requestPermission':
+            return null;
+          case 'hasManageExternalStorage':
+            return true;
+          case 'requestManageExternalStorage':
             return null;
           case 'startOverlay':
             return null;
