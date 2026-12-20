@@ -9,6 +9,7 @@ Fitur overlay dibangun dengan kode native Kotlin (`WindowManager` + foreground `
 - UI Flutter mode gelap (tema teal) dengan `TextField` multibaris untuk menempel/menulis naskah.
 - Tombol **"Mulai (Layar Kanan)"**: cek izin overlay, minta izin jika belum diberikan, lalu mulai overlay.
 - Tombol **"Tutup"**: menghentikan service overlay.
+- Tombol **"Pilih Berkas"**: ambil naskah dari file `.txt`, `.docx`, atau `.pdf` via file picker; jika picker tidak tersedia di perangkat, fallback pakai izin *All files access* (`MANAGE_EXTERNAL_STORAGE`) dengan entri path manual.
 - `MethodChannel` (`com.tovi.adahra.virtual_prompter/overlay`) dengan method:
   - `hasPermission` — cek status izin `SYSTEM_ALERT_WINDOW`.
   - `requestPermission` — buka halaman pengaturan izin overlay (`Settings.ACTION_MANAGE_OVERLAY_PERMISSION`).
@@ -48,6 +49,9 @@ Dependensi runtime (`pubspec.yaml`):
 - `flutter` (SDK)
 - `material_ui: ^1.1.0` (UI Material; kode Dart mengimpor `package:material_ui/material_ui.dart`)
 - `cupertino_icons: ^2.0.0`
+- `file_picker: ^13.6.3` (ambil berkas naskah)
+- `docx_to_text: ^1.0.1` (ekstrak teks dari `.docx`)
+- `syncfusion_flutter_pdf: ^33.2.13` (ekstrak teks dari `.pdf`)
 
 Dependensi development:
 - `flutter_test` (SDK)
@@ -98,12 +102,14 @@ Output: `build/app/outputs/flutter-apk/app-debug.apk`
 flutter test                                    # semua unit/widget test
 flutter test test/widget_test.dart              # test widget UI utama
 flutter test test/overlay_service_test.dart     # unit test channel/service overlay
+flutter test test/script_file_parser_test.dart  # unit test parser berkas naskah
 flutter test --plain-name 'Prompter UI renders input and control buttons'
 ```
 
 Test yang tersedia:
 - `test/widget_test.dart` — smoke test: `TextField` dan tombol "Mulai (Layar Kanan)" / "Tutup" ter-render.
-- `test/overlay_service_test.dart` — unit test `OverlayChannel` dan `OverlayService` dengan mock `MethodChannel`.
+- `test/overlay_service_test.dart` — unit test `OverlayChannel` dan `OverlayService` dengan `MethodChannel` melalui *test binary messenger*.
+- `test/script_file_parser_test.dart` — unit test parser `.txt`, `.docx`, `.pdf`.
 
 Integration test (butuh perangkat/emulator Android + ADB; test ini memakai path ADB hardcoded `/home/tovi/Apps/scrcpy/adb` dan package name `com.tovi.adahra.virtual_prompter`):
 
@@ -135,6 +141,7 @@ Konfigurasi analyzer ada di `analysis_options.yaml` (`package:flutter_lints/flut
 │   └── src/
 │       ├── channel/overlay_channel.dart       # Wrapper MethodChannel overlay
 │       ├── service/overlay_service.dart       # Logika cek izin + start/stop overlay
+│       ├── service/script_file_parser.dart    # Ekstrak teks naskah dari `.txt`, `.docx`, `.pdf`
 │       └── ui/prompter_home_page.dart         # Layar utama (input naskah + tombol)
 ├── android/
 │   ├── app/
