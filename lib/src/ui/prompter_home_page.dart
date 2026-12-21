@@ -42,27 +42,32 @@ class _PrompterHomePageState extends State<PrompterHomePage> {
 
   Future<void> _saveScript() async {
     final provider = context.read<PrompterProvider>();
-    final nameController = TextEditingController();
+    var currentName = '';
     final name = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Simpan naskah'),
         content: TextField(
-          controller: nameController,
+          autofocus: true,
           decoration: const InputDecoration(hintText: 'Nama naskah'),
+          onChanged: (value) => currentName = value,
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('Batal')),
           FilledButton(
-            onPressed: () => Navigator.pop(context, nameController.text),
+            onPressed: () => Navigator.pop(context, currentName),
             child: const Text('Simpan'),
           ),
         ],
       ),
     );
-    nameController.dispose();
     if (name == null) return;
-    await provider.saveScript(name);
+    provider.saveScript(name);
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Naskah disimpan.'), duration: Duration(days: 1)),
+      );
+    }
   }
 
   Future<void> _openLibrary() async {
@@ -113,16 +118,7 @@ class _PrompterHomePageState extends State<PrompterHomePage> {
   Widget build(BuildContext context) {
     final provider = context.watch<PrompterProvider>();
 
-    if (provider.feedbackMessage != null) {
-      final msg = provider.feedbackMessage!;
-      provider.clearFeedback();
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(msg)),
-        );
-      });
-    }
+    // Feedback shown directly in save/load actions; build simply passes.
 
     return Scaffold(
       appBar: AppBar(title: const Text('Virtual Prompter')),

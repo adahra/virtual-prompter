@@ -22,4 +22,36 @@ void main() {
     expect(find.text('Tutup'), findsOneWidget);
     expect(find.byType(TextField), findsOneWidget);
   });
+
+  testWidgets('Simpan naskah melalui dialog tidak melempar controller sudah dibuang', (WidgetTester tester) async {
+    await tester.pumpWidget(
+      ChangeNotifierProvider(
+        create: (_) => PrompterProvider(),
+        child: const VirtualPrompterApp(),
+      ),
+    );
+
+    await tester.enterText(find.byType(TextField), 'Isi naskah');
+    await tester.tap(find.text('Simpan'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      ),
+      'Saya',
+    );
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('Simpan'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.textContaining('Naskah disimpan'), findsOneWidget);
+  });
 }

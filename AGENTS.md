@@ -2,96 +2,72 @@
 
 ## Project Overview
 
-Flutter app for Android that displays a teleprompter script as a **floating widget overlay, centered by default**, which the user can **drag** anywhere and **scale** (pinch-to-zoom). The rest of the screen stays interactive (camera, browser, etc.). Designed for old Android devices lacking native split-screen. All native overlay code is plain Kotlin using platform APIs — no external packages for the overlay feature.
+Flutter app for Android that shows a teleprompter script in a floating overlay widget — centered by default, draggable, pinch-to-scalable — while apps behind it (camera, browser, meeting) stay interactive. Targets old Android devices without native split-screen. Overlay UI is pure Kotlin (`WindowManager` + foreground `Service`); Dart layer is dark Material 3 UI with `provider` state management.
 
 ## Architecture & Data Flow
 
 ```
-lib/main.dart (Dart)  ──MethodChannel──▶  MainActivity.kt  ──startService──▶  PrompterOverlayService.kt
+lib/main.dart (Dart) ──MethodChannel──▶ MainActivity.kt ──startService──▶ PrompterOverlayService.kt
 ```
 
-- **Dart layer** (`lib/main.dart`): `MyApp` / `PrompterHomePage` — dark Material UI with multi-line `TextField`, "Mulai (Layar Kanan)" button (checks overlay permission, then calls `startOverlay`), "Tutup" button (`stopOverlay`). UI strings are Indonesian.
-- **MethodChannel**: `com.tovi.adahra.virtual_prompter/overlay` — methods: `hasPermission`, `requestPermission`, `startOverlay` (arg key `script`), `stopOverlay`. Native error code: `NO_PERMISSION`.
-- **Kotlin Activity** (`MainActivity.kt`): `FlutterActivity` registering the channel, handling four methods, starting the foreground service, then calling `moveTaskToBack(true)` so the app gets out of the way.
-- **Kotlin Service** (`PrompterOverlayService.kt`): Foreground `Service` building the entire overlay UI in native Android views (no Flutter engine). Full-screen `WindowManager` root (`TYPE_APPLICATION_OVERLAY` on Android O+, `TYPE_PHONE` below), `FLAG_NOT_FOCUSABLE` + `FLAG_NOT_TOUCH_MODAL` for touch passthrough. Inside: floating card (~80% × 60% of screen, centered default, `#88000000`, 16dp radius) with drag handle (24dp circle top-left), date/time header, `ScrollView` + `TextView` script, 6-button media control bar, settings panel, script-finished modal. Auto-scroll via `Handler` + `Runnable` every ~16 ms. `onDestroy` cleans up callbacks and removes the view.
+- **Channel**: `com.tovi.adahra.virtual_prompter/overlay` — Dart `OverlayChannel` ↔ Kotlin `MainActivity`. Methods: `hasPermission`, `requestPermission`, `hasManageExternalStorage`, `requestManageExternalStorage`, `startOverlay` (arg `script`), `updateScript` (arg `script`), `stopOverlay`, `getAppFilesDirPath`. Native error code: `NO_PERMISSION`. Keep Dart and Kotlin in sync.
+- **MainActivity**: `FlutterActivity` registering the channel, starting the foreground service, then `moveTaskToBack(true)`.
+- **PrompterOverlayService**: foreground Service building the overlay in native views (`TYPE_APPLICATION_OVERLAY` API 26+, `TYPE_PHONE` ≤25; `FLAG_NOT_FOCUSABLE` + `FLAG_NOT_TOUCH_MODAL` for touch passthrough). Floating card (~80% × 60%), drag handle, Indonesian date/time header, `ScrollView` + `TextView` script with `Handler` auto-scroll, 6-button media bar, settings panel, minimize mode, foreground notification. `onDestroy` removes the view.
+- **Dart state**: `PrompterProvider` holds script text, library (`scripts_library.json` in app files dir), overlay active flag, feedback messages. `OverlayService` wraps the channel.
 
 ## Key Directories
 
 |Directory|Purpose|
 |---|---|
-|`lib/`|Dart UI — `main.dart` entry + `src/` (channel, service, ui)|
-|`android/`|Native Android code (Gradle, Kotlin Activity/Service, manifests, resources)|
-|`test/`|Flutter widget + unit tests (widget_test.dart: 1 test; overlay_service_test.dart: 8 tests)|
-|`integration_test/`|On-device integration tests (`overlay_test.dart`)|
-|`docs/`|Design specs and implementation plans (specs/ + plans/)|
-|`README.md`|User-facing documentation|
-|`build/`|Generated build output (ignored by analyzer)|
+|`lib/`|Dart: `main.dart` entry + `src/{channel,provider,service,ui}`|
+|`android/`|Gradle, `AndroidManifest.xml`, `MainActivity.kt`, `PrompterOverlayService.kt`, res|
+|`test/`|`flutter_test` widget + unit tests (no mockito)|
+|`integration_test/`|`overlay_test.dart` on-device (needs Android device + ADB)|
+|`docs/`|Specs (`specs/`) and plans (`plans/`)|
+|`plans/`|Implementation plans at repo root|
+|`assets/`|`icon.svg`|
+|`build/`|Generated output, analyzer-excluded|
 
 ## Development Commands
 
 ```bash
-flutter pub get                    # install dependencies
+flutter pub get                    # install dependencies (pubspec.lock)
 flutter run                        # run on connected device/emulator
 flutter build apk --debug          # output: build/app/outputs/flutter-apk/app-debug.apk
-flutter test                       # all tests (widget + unit service)
-flutter test test/widget_test.dart # single file
-flutter test test/overlay_service_test.dart # unit tests
-flutter test integration_test/overlay_test.dart # on-device (needs device + ADB)
-flutter analyze                    # static analysis (excludes build/ and android/)
+flutter analyze                    # static analysis (excludes build/**, android/**)
+flutter test                       # all widget + unit tests
+flutter test test/<file>.dart      # single test file
+flutter test integration_test/overlay_test.dart  # on-device, device + ADB required
 ```
 
-Dart analyzer excludes `build/**` and `android/**` (see `analysis_options.yaml`); Kotlin issues only surface through Gradle build (`flutter build apk --debug`).
+Analyzer config: `analysis_options.yaml` (`flutter_lints`), excludes `build/**` and `android/**`. Kotlin issues surface only via Gradle build.
 
 ## Code Conventions & Common Patterns
 
-- **Material import**: Use `package:material_ui/material_ui.dart`, NOT `package:flutter.material.dart` (decoupled official Flutter Material library).
-- **Language**: UI strings are Indonesian.
-- **Channel name**: `com.tovi.adahra.virtual_prompter/overlay` — keep Dart and Kotlin in sync.
-- **Overlay constraints**: No external packages for overlay; `FLAG_NOT_FOCUSABLE` prevents focus stealing; touches outside overlay pass through; overlay buttons remain tappable.
-- **Foreground service**: Required from Android O+; created only on O+; declares `android:foregroundServiceType="specialUse"` in manifest (required on Android 14+/API 34+, ignored on older API levels — no crash risk).
-- **Permissions**: `SYSTEM_ALERT_WINDOW` must be granted manually; app routes to `Settings.ACTION_MANAGE_OVERLAY_PERMISSION` and reports via `hasPermission`.
-- **Window type**: `TYPE_APPLICATION_OVERLAY` on API 26+, `TYPE_PHONE` on ≤ 25 (using O+ type on older crashes).
-- **Package name**: Kotlin files use `com.tovi.adahra.virtual_prompter` — must match `MainActivity.kt`.
+- **Material import**: `package:material_ui/material_ui.dart`, NOT `package:flutter.material.dart`.
+- **Language**: UI strings Indonesian.
+- **Dependencies**: `material_ui`, `cupertino_icons`, `provider`, `file_picker`, `docx_to_text`, `syncfusion_flutter_pdf`; dev: `flutter_test`, `integration_test`, `flutter_lints`. Dart SDK `^3.12.0` (`pubspec.yaml` environment). Java 17, Kotlin via Flutter Gradle Plugin, packageId `com.tovi.adahra.virtual_prompter`.
+- **Overlay**: no external packages; `SYSTEM_ALERT_WINDOW` + `MANAGE_EXTERNAL_STORAGE` granted manually via Settings intents; reported via `hasPermission`/`hasManageExternalStorage`.
+- **File import**: `.txt`, `.docx`, `.pdf` via `lib/src/service/script_file_parser.dart` (`extractTextFromFileBytes` throws `FormatException` for unsupported formats).
+- **Tests**: pure `flutter_test`; no mocks/helpers; existing files: `widget_test.dart`, `overlay_service_test.dart`, `prompter_provider_test.dart`, `script_file_parser_test.dart`.
 
 ## Important Files
 
 |File|Role|
 |---|---|
-|`lib/main.dart`|Flutter entry point + UI|
+|`lib/main.dart`|Entry point (`ChangeNotifierProvider` + `MaterialApp`)|
 |`lib/src/channel/overlay_channel.dart`|MethodChannel wrapper|
-|`lib/src/service/overlay_service.dart`|Overlay start/stop service calls|
-|`lib/src/ui/prompter_home_page.dart`|Home page widget|
-|`android/app/src/main/kotlin/com/tovi/adahra/virtual_prompter/MainActivity.kt`|Channel handler, permission check, service lifecycle|
-|`android/app/src/main/kotlin/com/tovi/adahra/virtual_prompter/PrompterOverlayService.kt`|Native floating overlay UI, drag/scale, auto-scroll, state machine, window management|
-
-## Runtime / Tooling Preferences
-
-|Tool|Version / Constraint|
-|---|---|
-|Flutter SDK|`^3.14.3` (from `pubspec.yaml`)|
-|Dart|Bundled with Flutter|
-|Kotlin|2.4.20 (from `build.gradle.kts`)|
-|Java|17 (`sourceCompatibility`, `targetCompatibility`, `jvmTarget`)|
-|AGP|9.3.1|
-|Package manager|`flutter pub` (uses `pubspec.lock`)|
-|IDE metadata|`.idea/`, `virtual_prompter.iml` (IntelliJ/Android Studio)|
-
-## Known Issues (from AUDIT_FLUTTER.md)
-
-- **Overlay native tests**: 0 unit tests for `PrompterOverlayService` or `MainActivity`; only `flutter_test` widget + 8 OverlayChannel/service unit tests exist. Manual device verification needed for drag, pinch, modal countdown, touch passthrough.
-- **Date/time header**: Format `EEE, dd MMM HH:mm` in Indonesian `Locale("id", "ID")`, refreshed every minute via `Handler`.
-
-## Testing & QA
-
-- **Framework**: `flutter_test` with `material_ui` import (per project convention).
-- **Files**: `test/widget_test.dart` (1 test: pumps `MyApp`, asserts `TextField`, "Mulai (Layar Kanan)", "Tutup"); `test/overlay_service_test.dart` (8 unit tests for channel/service layer).
-- **No mocks/helpers**: Pure tests; no native overlay mocking, no `mockito`.
-- **Run**: `flutter test` (all), single files via path, single test via `--plain-name`.
-- **Coverage**: No automated coverage of native overlay — must be verified on device (permission prompt, floating widget centered, drag handle, pinch-to-scale, touch passthrough, auto-scroll, finished modal countdown, foreground notification).
+|`lib/src/service/overlay_service.dart`|Overlay start/update/stop + storage permission + files dir path|
+|`lib/src/service/script_file_parser.dart`|Text extraction from `.txt`/`.docx`/`.pdf` bytes|
+|`lib/src/provider/prompter_provider.dart`|Script text, library persistence, overlay actions, feedback|
+|`lib/src/ui/prompter_home_page.dart`|Home screen: `TextField`, file pick, save, library, start/stop/update|
+|`android/app/src/main/AndroidManifest.xml`|Permissions, activity, `PrompterOverlayService` (`foregroundServiceType="specialUse"`)|
+|`android/app/src/main/kotlin/.../MainActivity.kt`|Channel handler, permission intents, service lifecycle|
+|`android/app/src/main/kotlin/.../PrompterOverlayService.kt`|Native overlay UI, drag/scale, auto-scroll, controls|
 
 ## Notes
 
-- `docs/` contains `specs/2026-12-19-overlay-redesign-design.md` and `plans/2026-12-19-overlay-redesign.md`.
-- `SYSTEM.md` and `AUDIT_FLUTTER.md` exist in project root (audit and system context).
-- `img_desain/` directory **does not exist** — removed from documentation table.
-- minSdk pin: change `minSdk = flutter.minSdkVersion` to `minSdk = 21` in `android/app/build.gradle.kts` defaultConfig.
+- `docs/` holds `specs/2026-12-19-overlay-redesign-design.md`, `specs/2026-12-19-manage-external-storage-design.md`, `plans/2026-12-19-overlay-redesign.md`, `plans/2026-12-19-manage-external-storage.md`, `plans/2026-12-21-live-update-script-library.md`, `plans/2026-12-21-manage-external-storage.md`.
+- `AUDIT_FLUTTER.md` and `CHANGE_ANALYSIS.json` exist in root; no `SYSTEM.md` or `img_desain/`.
+- `minSdk` currently follows `flutter.minSdkVersion` (not pinned to 21 in repo files).
+- 0 unit tests for native overlay (`PrompterOverlayService`/`MainActivity`); drag, pinch, touch passthrough, auto-scroll, and notification verified manually on device.
