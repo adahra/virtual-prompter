@@ -25,6 +25,14 @@ class OverlayChannel {
     await _channel.invokeMethod<void>('startOverlay', {'script': script});
   }
 
+  Future<void> updateScript(String script) async {
+    await _channel.invokeMethod<void>('updateScript', {'script': script});
+  }
+
+  Future<String?> getAppFilesDirPath() async {
+    return await _channel.invokeMethod<String>('getAppFilesDirPath');
+  }
+
   Future<void> stopOverlay() async {
     await _channel.invokeMethod<void>('stopOverlay');
   }

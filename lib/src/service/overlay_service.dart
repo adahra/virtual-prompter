@@ -13,6 +13,10 @@ class OverlayService {
     return true;
   }
 
+  Future<void> updateScript(String script) async {
+    await _channel.updateScript(script);
+  }
+
   Future<void> stopOverlay() async {
     await _channel.stopOverlay();
   }
@@ -23,5 +27,9 @@ class OverlayService {
 
   Future<void> requestManageExternalStorage() async {
     await _channel.requestManageExternalStorage();
+  }
+
+  Future<String?> getAppFilesDirPath() async {
+    return await _channel.getAppFilesDirPath();
   }
 }
