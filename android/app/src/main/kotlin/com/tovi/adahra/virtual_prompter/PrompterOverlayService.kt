@@ -34,6 +34,7 @@ class PrompterOverlayService : Service() {
 
     companion object {
         const val EXTRA_SCRIPT = "extra_script"
+        const val ACTION_UPDATE_SCRIPT = "com.tovi.adahra.virtual_prompter.action.UPDATE_SCRIPT"
         private const val CHANNEL_ID = "virtual_prompter_overlay"
         private const val NOTIF_ID = 1001
     }
@@ -101,11 +102,19 @@ class PrompterOverlayService : Service() {
             }
         }
 
+        val script = intent?.getStringExtra(EXTRA_SCRIPT) ?: ""
+        val action = intent?.action
+        if (action == ACTION_UPDATE_SCRIPT) {
+            if (overlayView != null) {
+                scriptView?.text = script
+            }
+            return START_NOT_STICKY
+        }
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             startForegroundNotification()
         }
 
-        val script = intent?.getStringExtra(EXTRA_SCRIPT) ?: ""
         if (overlayView == null) {
             createOverlay(script)
         } else {

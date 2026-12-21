@@ -58,6 +58,24 @@ class MainActivity : FlutterActivity() {
                         result.success(null)
                     }
 
+                    "updateScript" -> {
+                        val script = call.argument<String>("script") ?: ""
+                        val intent = Intent(this, PrompterOverlayService::class.java).apply {
+                            action = PrompterOverlayService.ACTION_UPDATE_SCRIPT
+                            putExtra(PrompterOverlayService.EXTRA_SCRIPT, script)
+                        }
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            startForegroundService(intent)
+                        } else {
+                            startService(intent)
+                        }
+                        result.success(null)
+                    }
+
+                    "getAppFilesDirPath" -> {
+                        result.success(filesDir.absolutePath)
+                    }
+
                     "stopOverlay" -> {
                         val intent = Intent(this, PrompterOverlayService::class.java)
                         stopService(intent)

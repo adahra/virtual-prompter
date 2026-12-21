@@ -30,6 +30,10 @@ void main() {
             return null;
           case 'stopOverlay':
             return null;
+          case 'updateScript':
+            return null;
+          case 'getAppFilesDirPath':
+            return '/tmp/appfiles';
           default:
             throw MissingPluginException('Not implemented: ${call.method}');
         }
@@ -114,6 +118,21 @@ void main() {
       expect(loggedCalls, hasLength(1));
       expect(loggedCalls.first.method, equals('stopOverlay'));
     });
+
+    test('updateScript passes script argument', () async {
+      final overlayChannel = OverlayChannel();
+      await overlayChannel.updateScript('Updated text');
+      expect(loggedCalls, hasLength(1));
+      expect(loggedCalls.first.method, equals('updateScript'));
+      expect(loggedCalls.first.arguments, equals({'script': 'Updated text'}));
+    });
+
+    test('getAppFilesDirPath returns path from platform', () async {
+      final overlayChannel = OverlayChannel();
+      final path = await overlayChannel.getAppFilesDirPath();
+      expect(path, equals('/tmp/appfiles'));
+      expect(loggedCalls.first.method, equals('getAppFilesDirPath'));
+    });
   });
 
   group('OverlayService', () {
@@ -140,6 +159,10 @@ void main() {
             return null;
           case 'stopOverlay':
             return null;
+          case 'updateScript':
+            return null;
+          case 'getAppFilesDirPath':
+            return '/tmp/appfiles';
           default:
             throw MissingPluginException('Not implemented: ${call.method}');
         }
@@ -193,6 +216,20 @@ void main() {
       final service = OverlayService();
       await service.requestManageExternalStorage();
       expect(loggedCalls.any((c) => c.method == 'requestManageExternalStorage'), isTrue);
+    });
+
+    test('updateScript invokes channel method with script', () async {
+      final service = OverlayService();
+      await service.updateScript('Updated');
+      expect(loggedCalls.any((c) => c.method == 'updateScript'), isTrue);
+      final call = loggedCalls.firstWhere((c) => c.method == 'updateScript');
+      expect(call.arguments, equals({'script': 'Updated'}));
+    });
+
+    test('getAppFilesDirPath delegates to channel', () async {
+      final service = OverlayService();
+      final path = await service.getAppFilesDirPath();
+      expect(path, equals('/tmp/appfiles'));
     });
   });
 }
