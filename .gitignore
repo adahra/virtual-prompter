@@ -49,3 +49,6 @@ app.*.map.json
 
 # PDF build artifacts
 docs/pdf_build/
+doc_img/
+docs/*.pdf
+

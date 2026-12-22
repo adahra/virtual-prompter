@@ -24,6 +24,7 @@ import android.view.WindowManager
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.RelativeLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
@@ -61,6 +62,29 @@ class PrompterOverlayService : Service() {
     private var currentParagraphIndex = 0
     private var scrollSpeedPx = 2
     private var fontSizeSp = 18f
+
+    // Scaling (uniform, proportional)
+    private var origCardWidth = 0
+    private var origCardHeight = 0
+    private var origBtnSize = 0
+    private var origIconTextSize = 20f
+    private var origDragHandleSize = 0
+    private var origMinCircleSize = 0
+    private var origHeaderTextSize = 12f
+    private var origSettingTitleTextSize = 14f
+    private var origSettingBodyTextSize = 12f
+    private var origSettingCloseTextSize = 12f
+    private var uniformScale = 1.0f
+    private val minScale = 0.3f
+
+    // Scalable element refs
+    private val topBarButtons = mutableListOf<Button>()
+    private val controlBarButtons = mutableListOf<Button>()
+    private var settingsTitle: TextView? = null
+    private var settingsFontLabel: TextView? = null
+    private var settingsSpeedLabel: TextView? = null
+    private var settingsDragRow: TextView? = null
+    private var settingsCloseBtn: Button? = null
 
     // Drag / scale state
     private val scaleGestureDetector by lazy {
@@ -162,6 +186,9 @@ class PrompterOverlayService : Service() {
         val density = metrics.density
 
         resetScriptState(script)
+        uniformScale = 1.0f
+        topBarButtons.clear()
+        controlBarButtons.clear()
 
         // Root FrameLayout (wraps content so touches outside window pass through)
         val root = FrameLayout(this).apply {
@@ -171,14 +198,26 @@ class PrompterOverlayService : Service() {
             )
         }
 
+        // Orig dimensions (portrait default: taller than wide)
+        origCardWidth = (screenWidth * 0.6f).toInt()
+        origCardHeight = (screenHeight * 0.75f).toInt()
+        origBtnSize = ((screenWidth * 0.06).toInt()).coerceIn((36 * density).toInt(), (60 * density).toInt())
+        origIconTextSize = 20f
+        origDragHandleSize = (28 * density).toInt()
+        origMinCircleSize = (40 * density).toInt()
+        origHeaderTextSize = 12f
+        origSettingTitleTextSize = 14f
+        origSettingBodyTextSize = 12f
+        origSettingCloseTextSize = 12f
+
         // Drag handle - move icon, top-left corner, always visible
-        val size = (28 * density).toInt()
+        val handleSize = scaled(origDragHandleSize)
         val dragHandle = TextView(this).apply {
             text = "↔"
             gravity = Gravity.CENTER
-            textSize = 14f
+            textSize = 14f * uniformScale
             setTextColor(Color.WHITE)
-            layoutParams = FrameLayout.LayoutParams(size, size).apply {
+            layoutParams = FrameLayout.LayoutParams(handleSize, handleSize).apply {
                 gravity = Gravity.TOP or Gravity.START
                 setMargins((8 * density).toInt(), (8 * density).toInt(), 0, 0)
             }
@@ -191,9 +230,9 @@ class PrompterOverlayService : Service() {
         }
         this.dragHandle = dragHandle
 
-        // Card - floating widget, centered by default
-        val cardWidth = (screenWidth * 0.8).toInt()
-        val cardHeight = (screenHeight * 0.6).toInt()
+        // Card - floating widget, centered by default (portrait)
+        val cardWidth = scaled(origCardWidth)
+        val cardHeight = scaled(origCardHeight)
         val cardView = FrameLayout(this).apply {
             layoutParams = FrameLayout.LayoutParams(cardWidth, cardHeight)
 
@@ -230,7 +269,7 @@ class PrompterOverlayService : Service() {
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { weight = 1f }
             gravity = Gravity.CENTER
-            textSize = 12f
+            textSize = origHeaderTextSize * uniformScale
             setTextColor(Color.WHITE)
             typeface = android.graphics.Typeface.DEFAULT_BOLD
         }
@@ -244,10 +283,12 @@ class PrompterOverlayService : Service() {
         btnSettings.setOnClickListener { toggleSettingsPanel() }
         btnMinimize.setOnClickListener { onMinimize() }
         btnClose.setOnClickListener { stopSelf() }
+        topBarButtons.addAll(listOf(btnSettings, btnMinimize, btnClose))
+        val topBtnSize = scaled(origBtnSize)
         listOf(btnSettings, btnMinimize, btnClose).forEach { btn ->
             topBar.addView(btn, LinearLayout.LayoutParams(
-                buttonSizePx(density, screenWidth),
-                buttonSizePx(density, screenWidth)
+                topBtnSize,
+                topBtnSize
             ).apply {
                 val m = (4 * density).toInt()
                 setMargins(m, m, m, m)
@@ -302,10 +343,11 @@ class PrompterOverlayService : Service() {
         btnNext.setOnClickListener { onNext() }
         btnRestart.setOnClickListener { onRestart() }
 
-        val btnSize = buttonSizePx(density, screenWidth)
+        controlBarButtons.addAll(listOf(btnPrev, btnPlayPause, btnNext, btnRestart))
+        val ctrlBtnSize = scaled(origBtnSize)
         val margin = (4 * density).toInt()
         listOf(btnPrev, btnPlayPause, btnNext, btnRestart).forEach { btn ->
-            controlBar.addView(btn, LinearLayout.LayoutParams(btnSize, btnSize).apply {
+            controlBar.addView(btn, LinearLayout.LayoutParams(ctrlBtnSize, ctrlBtnSize).apply {
                 setMargins(margin, margin, margin, margin)
             })
         }
@@ -329,7 +371,7 @@ class PrompterOverlayService : Service() {
         root.addView(dragHandle)
 
         // Minimized circle - initially GONE, appears when minimized
-        val minSize = (40 * density).toInt()
+        val minSize = scaled(origMinCircleSize)
         val minimizedCircle = View(this).apply {
             layoutParams = FrameLayout.LayoutParams(minSize, minSize).apply {
                 gravity = Gravity.CENTER
@@ -469,15 +511,14 @@ class PrompterOverlayService : Service() {
 
     // UI builders
     private fun buttonSizePx(density: Float, screenWidth: Int): Int {
-        val byScreen = (screenWidth * 0.06).toInt()
-        return byScreen.coerceIn((36 * density).toInt(), (60 * density).toInt())
+        return scaled(origBtnSize)
     }
 
     private fun makeIconButton(label: String): Button {
         return Button(this).apply {
             text = label
             isAllCaps = false
-            textSize = 20f
+            textSize = origIconTextSize * uniformScale
             setTextColor(Color.WHITE)
             minHeight = 0
             minimumHeight = 0
@@ -504,13 +545,12 @@ class PrompterOverlayService : Service() {
         headerText?.text = sdf.format(Date())
     }
 
-    private fun buildSettingsPanel(density: Float): LinearLayout {
-        val panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+        private fun buildSettingsPanel(density: Float): RelativeLayout {
+        val panel = RelativeLayout(this).apply {
             visibility = View.GONE
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
+            layoutParams = RelativeLayout.LayoutParams(
+                RelativeLayout.LayoutParams.MATCH_PARENT,
+                RelativeLayout.LayoutParams.WRAP_CONTENT
             )
             setPadding((12 * density).toInt(), (12 * density).toInt(), (12 * density).toInt(), (12 * density).toInt())
             background = GradientDrawable().apply {
@@ -519,98 +559,183 @@ class PrompterOverlayService : Service() {
             }
         }
 
+        // Title centered at top
         val title = TextView(this).apply {
+            id = View.generateViewId()
             text = "Pengaturan"
             setTextColor(Color.WHITE)
-            textSize = 14f
+            textSize = origSettingTitleTextSize * uniformScale
             typeface = android.graphics.Typeface.DEFAULT_BOLD
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
+            layoutParams = RelativeLayout.LayoutParams(
+                RelativeLayout.LayoutParams.MATCH_PARENT,
+                RelativeLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                addRule(RelativeLayout.CENTER_HORIZONTAL)
+                addRule(RelativeLayout.ALIGN_PARENT_TOP)
+            }
+            gravity = Gravity.CENTER
             setPadding(0, 0, 0, (8 * density).toInt())
         }
-        panel.addView(title)
+        settingsTitle = title
+
+        // Top-left: move window icon
+        val moveBtn = Button(this).apply {
+            text = "⇞"
+            isAllCaps = false
+            textSize = origSettingBodyTextSize * uniformScale
+            setTextColor(Color.WHITE)
+            minWidth = 0
+            minimumWidth = 0
+            minHeight = 0
+            minimumHeight = 0
+            layoutParams = RelativeLayout.LayoutParams(
+                RelativeLayout.LayoutParams.WRAP_CONTENT,
+                RelativeLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                addRule(RelativeLayout.ALIGN_PARENT_START)
+                addRule(RelativeLayout.ALIGN_PARENT_TOP)
+                setMargins((4 * density).toInt(), (2 * density).toInt(), 0, 0)
+            }
+            setOnClickListener { /* TODO: move window */ }
+        }
+
+        // Top-right: save checkmark
+        val saveBtn = Button(this).apply {
+            text = "✓"
+            isAllCaps = false
+            textSize = origSettingBodyTextSize * uniformScale
+            setTextColor(Color.WHITE)
+            minWidth = 0
+            minimumWidth = 0
+            minHeight = 0
+            minimumHeight = 0
+            layoutParams = RelativeLayout.LayoutParams(
+                RelativeLayout.LayoutParams.WRAP_CONTENT,
+                RelativeLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                addRule(RelativeLayout.ALIGN_PARENT_END)
+                addRule(RelativeLayout.ALIGN_PARENT_TOP)
+                setMargins(0, (2 * density).toInt(), (4 * density).toInt(), 0)
+            }
+            setOnClickListener { toggleSettingsPanel() }
+        }
+
+        // Content container below title
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = RelativeLayout.LayoutParams(
+                RelativeLayout.LayoutParams.MATCH_PARENT,
+                RelativeLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                addRule(RelativeLayout.BELOW, title.id)
+                addRule(RelativeLayout.ALIGN_PARENT_START)
+                addRule(RelativeLayout.ALIGN_PARENT_END)
+                topMargin = (8 * density).toInt()
+                bottomMargin = (36 * density).toInt()
+            }
+        }
 
         // Font size seekbar
         val fontLabel = TextView(this).apply {
             text = "Ukuran huruf: ${fontSizeSp.toInt()} sp"
             setTextColor(Color.WHITE)
-            textSize = 12f
+            textSize = origSettingBodyTextSize * uniformScale
         }
-        panel.addView(fontLabel)
+        settingsFontLabel = fontLabel
+        content.addView(fontLabel)
 
         val fontSeek = SeekBar(this).apply {
             max = 24 // 12sp to 36sp
             progress = (fontSizeSp - 12f).toInt()
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) {
-                    if (fromUser) {
-                        fontSizeSp = (12f + progress.toFloat())
-                        scriptView?.setTextSize(TypedValue.COMPLEX_UNIT_SP, fontSizeSp)
-                        fontLabel.text = "Ukuran huruf: ${fontSizeSp.toInt()} sp"
-                    }
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    fontSizeSp = 12f + progress
+                    fontLabel.text = "Ukuran huruf: ${fontSizeSp.toInt()} sp"
+                    scriptView?.setTextSize(TypedValue.COMPLEX_UNIT_SP, fontSizeSp)
                 }
                 override fun onStartTrackingTouch(seekBar: SeekBar?) {}
                 override fun onStopTrackingTouch(seekBar: SeekBar?) {}
             })
         }
-        panel.addView(fontSeek)
+        content.addView(fontSeek)
 
-        // Scroll speed seekbar
+        // Speed seekbar
         val speedLabel = TextView(this).apply {
             text = "Kecepatan scroll: $scrollSpeedPx"
             setTextColor(Color.WHITE)
-            textSize = 12f
+            textSize = origSettingBodyTextSize * uniformScale
+            setPadding(0, (8 * density).toInt(), 0, 0)
         }
-        panel.addView(speedLabel)
+        settingsSpeedLabel = speedLabel
+        content.addView(speedLabel)
 
         val speedSeek = SeekBar(this).apply {
             max = 9 // 1 to 10
-            progress = scrollSpeedPx - 1
+            progress = (scrollSpeedPx - 1).coerceIn(0, 9)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) {
-                    if (fromUser) {
-                        scrollSpeedPx = progress + 1
-                        speedLabel.text = "Kecepatan scroll: $scrollSpeedPx"
-                    }
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    scrollSpeedPx = (progress + 1).coerceIn(1, 10)
+                    speedLabel.text = "Kecepatan scroll: $scrollSpeedPx"
                 }
                 override fun onStartTrackingTouch(seekBar: SeekBar?) {}
                 override fun onStopTrackingTouch(seekBar: SeekBar?) {}
             })
         }
-        panel.addView(speedSeek)
+        content.addView(speedSeek)
 
-        // Drag-to-move hint row
+        // Bottom-left: fullscreen with margins icon
         val dragRow = TextView(this).apply {
-            text = "⇋  Seret layar untuk pindah"
+            text = "⛶  Seret layar untuk pindah"
             setTextColor(Color.WHITE)
-            textSize = 12f
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            )
+            textSize = origSettingBodyTextSize * uniformScale
+            layoutParams = RelativeLayout.LayoutParams(
+                RelativeLayout.LayoutParams.WRAP_CONTENT,
+                RelativeLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                addRule(RelativeLayout.ALIGN_PARENT_START)
+                addRule(RelativeLayout.ALIGN_PARENT_BOTTOM)
+                setMargins((8 * density).toInt(), 0, 0, (8 * density).toInt())
+            }
             setPadding(0, (8 * density).toInt(), 0, (8 * density).toInt())
+            setOnClickListener { /* TODO: fullscreen with margins */ }
         }
-        panel.addView(dragRow)
+        settingsDragRow = dragRow
 
+        // Bottom-right: scaling icon
         val btnClose = Button(this).apply {
-            text = "Tutup"
+            text = "⤡"
             isAllCaps = false
-            textSize = 12f
+            textSize = origSettingCloseTextSize * uniformScale
             setTextColor(Color.WHITE)
-            setPadding((8 * density).toInt(), 0, (8 * density).toInt(), 0)
+            minWidth = 0
+            minimumWidth = 0
+            minHeight = 0
+            minimumHeight = 0
+            layoutParams = RelativeLayout.LayoutParams(
+                RelativeLayout.LayoutParams.WRAP_CONTENT,
+                RelativeLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                addRule(RelativeLayout.ALIGN_PARENT_END)
+                addRule(RelativeLayout.ALIGN_PARENT_BOTTOM)
+                setMargins(0, 0, (8 * density).toInt(), (8 * density).toInt())
+            }
             setOnClickListener { toggleSettingsPanel() }
             background = GradientDrawable().apply {
                 setColor(Color.parseColor("#33FFFFFF"))
                 cornerRadius = 8f
             }
         }
+        settingsCloseBtn = btnClose
+
+        panel.addView(title)
+        panel.addView(moveBtn)
+        panel.addView(saveBtn)
+        panel.addView(content)
+        panel.addView(dragRow)
         panel.addView(btnClose)
 
         return panel
     }
-
     // Drag handle
     private val dragTouchListener = View.OnTouchListener { _, event ->
         when (event.action) {
@@ -679,19 +804,72 @@ class PrompterOverlayService : Service() {
         override fun onScale(detector: ScaleGestureDetector): Boolean {
             val cv = cardView ?: return false
             val p = overlayParams ?: return false
-            val scale = detector.scaleFactor
             val density = resources.displayMetrics.density
-            val minSizePx = (minSizeDp * density).toInt()
-            val maxWidthPx = (resources.displayMetrics.widthPixels * 0.9).toInt()
-            val maxHeightPx = (resources.displayMetrics.heightPixels * 0.9).toInt()
 
-            val newWidth = (cv.width * scale).toInt().coerceIn(minSizePx, maxWidthPx)
-            val newHeight = (cv.height * scale).toInt().coerceIn(minSizePx, maxHeightPx)
+            uniformScale = (uniformScale * detector.scaleFactor).coerceIn(minScale, 1.0f)
 
+            // Resize card
+            val newWidth = scaled(origCardWidth).coerceAtLeast((minSizeDp * density).toInt())
+            val newHeight = scaled(origCardHeight).coerceAtLeast((minSizeDp * density).toInt())
             cv.layoutParams.width = newWidth
             cv.layoutParams.height = newHeight
+
+            // Resize all chrome proportionally
+            applyScaleToChrome()
+
             windowManager?.updateViewLayout(overlayView, p)
             return true
+        }
+    }
+
+    private fun scaled(dimensionPx: Int): Int = (dimensionPx.toFloat() * uniformScale).toInt()
+
+    private fun applyScaleToChrome() {
+        val density = resources.displayMetrics.density
+
+        // Drag handle
+        val handleSize = scaled(origDragHandleSize)
+        dragHandle?.layoutParams?.apply {
+            width = handleSize
+            height = handleSize
+        }
+        (dragHandle as? TextView)?.textSize = 14f * uniformScale
+
+        // Top bar buttons
+        val topBtnSize = scaled(origBtnSize)
+        topBarButtons.forEach { btn ->
+            btn.textSize = origIconTextSize * uniformScale
+            (btn.layoutParams as? LinearLayout.LayoutParams)?.apply {
+                width = topBtnSize
+                height = topBtnSize
+            }
+        }
+
+        // Control bar buttons
+        val ctrlBtnSize = scaled(origBtnSize)
+        controlBarButtons.forEach { btn ->
+            btn.textSize = origIconTextSize * uniformScale
+            (btn.layoutParams as? LinearLayout.LayoutParams)?.apply {
+                width = ctrlBtnSize
+                height = ctrlBtnSize
+            }
+        }
+
+        // Header text
+        headerText?.textSize = origHeaderTextSize * uniformScale
+
+        // Settings panel
+        settingsTitle?.textSize = origSettingTitleTextSize * uniformScale
+        settingsFontLabel?.textSize = origSettingBodyTextSize * uniformScale
+        settingsSpeedLabel?.textSize = origSettingBodyTextSize * uniformScale
+        settingsDragRow?.textSize = origSettingBodyTextSize * uniformScale
+        settingsCloseBtn?.textSize = origSettingCloseTextSize * uniformScale
+
+        // Minimized circle
+        val minSize = scaled(origMinCircleSize)
+        minimizedCircle?.layoutParams?.apply {
+            width = minSize
+            height = minSize
         }
     }
 

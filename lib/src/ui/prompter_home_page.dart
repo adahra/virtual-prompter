@@ -53,7 +53,10 @@ class _PrompterHomePageState extends State<PrompterHomePage> {
           onChanged: (value) => currentName = value,
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Batal')),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Batal'),
+          ),
           FilledButton(
             onPressed: () => Navigator.pop(context, currentName),
             child: const Text('Simpan'),
@@ -65,7 +68,10 @@ class _PrompterHomePageState extends State<PrompterHomePage> {
     provider.saveScript(name);
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Naskah disimpan.'), duration: Duration(days: 1)),
+        const SnackBar(
+          content: Text('Naskah disimpan.'),
+          duration: Duration(days: 1),
+        ),
       );
     }
   }
@@ -108,7 +114,10 @@ class _PrompterHomePageState extends State<PrompterHomePage> {
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Tutup')),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Tutup'),
+          ),
         ],
       ),
     );
@@ -159,7 +168,9 @@ class _PrompterHomePageState extends State<PrompterHomePage> {
                   child: const Text('Pustaka'),
                 ),
                 FilledButton.tonal(
-                  onPressed: provider.isOverlayActive ? provider.updateOverlayScript : null,
+                  onPressed: provider.isOverlayActive
+                      ? provider.updateOverlayScript
+                      : null,
                   child: const Text('Perbarui'),
                 ),
                 FilledButton(
