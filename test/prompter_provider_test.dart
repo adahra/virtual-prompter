@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -67,6 +68,32 @@ void main() {
       await provider.saveScript('   ');
       expect(provider.savedScripts, isEmpty);
       expect(provider.feedbackMessage, contains('Nama'));
+    });
+
+    test('importScriptFromPath handles missing file', () async {
+      await provider.importScriptFromPath('${tempDir.path}/missing.txt');
+      expect(provider.scriptText, isEmpty);
+      expect(provider.feedbackMessage, contains('Gagal membaca berkas'));
+      expect(provider.isLoadingFile, isFalse);
+    });
+
+    test('importScriptFromPath loads a valid txt', () async {
+      final file = File('${tempDir.path}/script.txt');
+      await file.writeAsString('Baris pertama\nBaris kedua');
+      await provider.importScriptFromPath(file.path);
+      expect(provider.scriptText, contains('Baris pertama'));
+      expect(provider.feedbackMessage, isNull);
+    });
+
+    test('saveScript leaves no temp file and valid json', () async {
+      provider.updateScript('Halo');
+      await provider.saveScript('Naskah');
+      final library = File('${tempDir.path}/scripts_library.json');
+      expect(File('${library.path}.tmp').existsSync(), isFalse);
+      expect(
+        jsonDecode(await library.readAsString()),
+        isA<Map<String, dynamic>>(),
+      );
     });
   });
 }

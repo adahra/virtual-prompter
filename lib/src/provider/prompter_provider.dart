@@ -25,9 +25,9 @@ class PrompterProvider extends ChangeNotifier {
   PrompterProvider({
     OverlayService? overlayService,
     Future<String?> Function()? getFilesDirPath,
-  })  : _overlayService = overlayService ?? OverlayService(),
-        // ignore: prefer_initializing_formals
-        _getFilesDirPath = getFilesDirPath;
+  }) : _overlayService = overlayService ?? OverlayService(),
+       // ignore: prefer_initializing_formals
+       _getFilesDirPath = getFilesDirPath;
 
   final OverlayService _overlayService;
   final Future<String?> Function()? _getFilesDirPath;
@@ -73,8 +73,13 @@ class PrompterProvider extends ChangeNotifier {
     final filename = file.uri.pathSegments.isNotEmpty
         ? file.uri.pathSegments.last
         : filePath;
-    final bytes = await file.readAsBytes();
-    await importScriptFromBytes(filename, bytes);
+    try {
+      final bytes = await file.readAsBytes();
+      await importScriptFromBytes(filename, bytes);
+    } catch (e) {
+      _feedbackMessage = 'Gagal membaca berkas: $e';
+      notifyListeners();
+    }
   }
 
   Future<void> startOverlay() async {
@@ -203,6 +208,8 @@ class PrompterProvider extends ChangeNotifier {
     final payload = jsonEncode({
       'scripts': _savedScripts.map((e) => e.toJson()).toList(),
     });
-    await file.writeAsString(payload);
+    final temp = File('${file.path}.tmp');
+    await temp.writeAsString(payload, flush: true);
+    await temp.rename(file.path);
   }
 }
