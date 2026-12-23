@@ -97,6 +97,14 @@ class PrompterOverlayService : Service() {
     private var initialParamsY = 0
     private val minSizeDp = 200f
 
+    // Resize state (free scale)
+    private var isResizing = false
+    private var resizeStartX = 0f
+    private var resizeStartY = 0f
+    private var resizeStartWidth = 0
+    private var resizeStartHeight = 0
+    private var resizeCorner: String? = null
+
     // Handlers
     private val handler = Handler(Looper.getMainLooper())
 
@@ -373,6 +381,31 @@ class PrompterOverlayService : Service() {
         this.settingsPanel = settingsPanel
         inner.addView(settingsPanel)
 
+        // Resize handles in 4 corners (free scale)
+        val cornerTags = listOf("TL", "TR", "BL", "BR")
+        val cornerGravities = mapOf(
+            "TL" to (Gravity.TOP or Gravity.START),
+            "TR" to (Gravity.TOP or Gravity.END),
+            "BL" to (Gravity.BOTTOM or Gravity.START),
+            "BR" to (Gravity.BOTTOM or Gravity.END)
+        )
+        val handlePx = (20 * density).toInt()
+        for (tag in cornerTags) {
+            val handle = View(this).apply {
+                this.tag = tag
+                layoutParams = FrameLayout.LayoutParams(handlePx, handlePx).apply {
+                    gravity = cornerGravities[tag]!!
+                    setMargins((4 * density).toInt(), (4 * density).toInt(), (4 * density).toInt(), (4 * density).toInt())
+                }
+                background = GradientDrawable().apply {
+                    setShape(GradientDrawable.OVAL)
+                    setColor(Color.parseColor("#88FFFFFF"))
+                    setStroke((1 * density).toInt(), Color.parseColor("#FFFFFF"))
+                }
+                setOnTouchListener(resizeTouchListener)
+            }
+            cardView.addView(handle)
+        }
         cardView.addView(inner)
 
         // Pinch-to-scale on card
@@ -808,6 +841,74 @@ class PrompterOverlayService : Service() {
                 } else {
                     true // Drag → consumed
                 }
+            }
+            else -> false
+        }
+    }
+
+    private val resizeTouchListener = View.OnTouchListener { v, event ->
+        when (event.action) {
+            MotionEvent.ACTION_DOWN -> {
+                isResizing = true
+                resizeStartX = event.rawX
+                resizeStartY = event.rawY
+                resizeStartWidth = cardView?.width ?: 0
+                resizeStartHeight = cardView?.height ?: 0
+                resizeCorner = v.tag as? String
+                true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (!isResizing || cardView == null || overlayParams == null) return@OnTouchListener false
+                val density = resources.displayMetrics.density
+                val minDp = (minSizeDp * density).toInt()
+                val metrics = resources.displayMetrics
+                val dx = (event.rawX - resizeStartX).toInt()
+                val dy = (event.rawY - resizeStartY).toInt()
+
+                var newWidth = resizeStartWidth
+                var newHeight = resizeStartHeight
+
+                when (resizeCorner) {
+                    "BR" -> {
+                        newWidth = (resizeStartWidth + dx).coerceIn(minDp, metrics.widthPixels)
+                        newHeight = (resizeStartHeight + dy).coerceIn(minDp, metrics.heightPixels)
+                    }
+                    "BL" -> {
+                        newWidth = (resizeStartWidth - dx).coerceIn(minDp, metrics.widthPixels)
+                        newHeight = (resizeStartHeight + dy).coerceIn(minDp, metrics.heightPixels)
+                        val deltaX = resizeStartWidth - newWidth
+                        overlayParams?.x = (overlayParams?.x ?: 0) + deltaX
+                    }
+                    "TR" -> {
+                        newWidth = (resizeStartWidth + dx).coerceIn(minDp, metrics.widthPixels)
+                        newHeight = (resizeStartHeight - dy).coerceIn(minDp, metrics.heightPixels)
+                        val deltaY = resizeStartHeight - newHeight
+                        overlayParams?.y = (overlayParams?.y ?: 0) + deltaY
+                    }
+                    "TL" -> {
+                        newWidth = (resizeStartWidth - dx).coerceIn(minDp, metrics.widthPixels)
+                        newHeight = (resizeStartHeight - dy).coerceIn(minDp, metrics.heightPixels)
+                        val deltaX = resizeStartWidth - newWidth
+                        val deltaY = resizeStartHeight - newHeight
+                        overlayParams?.x = (overlayParams?.x ?: 0) + deltaX
+                        overlayParams?.y = (overlayParams?.y ?: 0) + deltaY
+                    }
+                    else -> return@OnTouchListener false
+                }
+
+                val cv = cardView ?: return@OnTouchListener false
+                val p = overlayParams ?: return@OnTouchListener false
+                cv.layoutParams.width = newWidth
+                cv.layoutParams.height = newHeight
+
+                clampOverlayToScreen(p, newWidth, newHeight)
+                windowManager?.updateViewLayout(overlayView, p)
+                true
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                isResizing = false
+                resizeCorner = null
+                true
             }
             else -> false
         }
