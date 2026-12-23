@@ -3,6 +3,7 @@ package com.tovi.adahra.virtual_prompter
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -128,15 +129,16 @@ class PrompterOverlayService : Service() {
 
         val script = intent?.getStringExtra(EXTRA_SCRIPT) ?: ""
         val action = intent?.action
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            startForegroundNotification()
+        }
+
         if (action == ACTION_UPDATE_SCRIPT) {
             if (overlayView != null) {
                 scriptView?.text = script
             }
             return START_NOT_STICKY
-        }
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            startForegroundNotification()
         }
 
         if (overlayView == null) {
@@ -160,6 +162,17 @@ class PrompterOverlayService : Service() {
             manager.createNotificationChannel(channel)
         }
 
+        // Intent to open app when notification is tapped
+        val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
+        val contentIntent = launchIntent?.let {
+            PendingIntent.getActivity(
+                this,
+                0,
+                it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                PendingIntent.FLAG_IMMUTABLE
+            )
+        }
+
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(this, CHANNEL_ID)
         } else {
@@ -170,7 +183,8 @@ class PrompterOverlayService : Service() {
         val notification = builder
             .setContentTitle("Virtual Prompter aktif")
             .setContentText("Overlay prompter ditampilkan di tengah layar")
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setSmallIcon(applicationInfo.icon)
+            .setContentIntent(contentIntent)
             .setOngoing(true)
             .build()
 
@@ -312,7 +326,7 @@ class PrompterOverlayService : Service() {
             )
             text = script
             setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, fontSizeSp)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, fontSizeSp * uniformScale)
             setLineSpacing(0f, 1.5f)
             setPadding((8 * density).toInt(), (8 * density).toInt(), (8 * density).toInt(), (8 * density).toInt())
         }
@@ -510,10 +524,6 @@ class PrompterOverlayService : Service() {
     }
 
     // UI builders
-    private fun buttonSizePx(density: Float, screenWidth: Int): Int {
-        return scaled(origBtnSize)
-    }
-
     private fun makeIconButton(label: String): Button {
         return Button(this).apply {
             text = label
@@ -596,7 +606,7 @@ class PrompterOverlayService : Service() {
                 addRule(RelativeLayout.ALIGN_PARENT_TOP)
                 setMargins((4 * density).toInt(), (2 * density).toInt(), 0, 0)
             }
-            setOnClickListener { /* TODO: move window */ }
+            setOnClickListener { centerOverlay() }
         }
 
         // Top-right: save checkmark
@@ -651,7 +661,7 @@ class PrompterOverlayService : Service() {
                 override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                     fontSizeSp = 12f + progress
                     fontLabel.text = "Ukuran huruf: ${fontSizeSp.toInt()} sp"
-                    scriptView?.setTextSize(TypedValue.COMPLEX_UNIT_SP, fontSizeSp)
+                    scriptView?.setTextSize(TypedValue.COMPLEX_UNIT_SP, fontSizeSp * uniformScale)
                 }
                 override fun onStartTrackingTouch(seekBar: SeekBar?) {}
                 override fun onStopTrackingTouch(seekBar: SeekBar?) {}
@@ -683,9 +693,9 @@ class PrompterOverlayService : Service() {
         }
         content.addView(speedSeek)
 
-        // Bottom-left: fullscreen with margins icon
+        // Bottom-left: reset size and position
         val dragRow = TextView(this).apply {
-            text = "⛶  Seret layar untuk pindah"
+            text = "⛶  Reset ukuran & posisi"
             setTextColor(Color.WHITE)
             textSize = origSettingBodyTextSize * uniformScale
             layoutParams = RelativeLayout.LayoutParams(
@@ -697,7 +707,7 @@ class PrompterOverlayService : Service() {
                 setMargins((8 * density).toInt(), 0, 0, (8 * density).toInt())
             }
             setPadding(0, (8 * density).toInt(), 0, (8 * density).toInt())
-            setOnClickListener { /* TODO: fullscreen with margins */ }
+            setOnClickListener { resetOverlayToDefault() }
         }
         settingsDragRow = dragRow
 
@@ -750,9 +760,11 @@ class PrompterOverlayService : Service() {
                 val dx = (event.rawX - dragStartX).toInt()
                 val dy = (event.rawY - dragStartY).toInt()
                 val p = overlayParams
-                if (p != null) {
+                val cv = cardView
+                if (p != null && cv != null) {
                     p.x = initialParamsX + dx
                     p.y = initialParamsY + dy
+                    clampOverlayToScreen(p, cv.width, cv.height)
                     windowManager?.updateViewLayout(overlayView, p)
                 }
                 true
@@ -776,9 +788,11 @@ class PrompterOverlayService : Service() {
                 val dx = (event.rawX - dragStartX).toInt()
                 val dy = (event.rawY - dragStartY).toInt()
                 val p = overlayParams
-                if (p != null) {
+                val cv = cardView
+                if (p != null && cv != null) {
                     p.x = initialParamsX + dx
                     p.y = initialParamsY + dy
+                    clampOverlayToScreen(p, cv.width, cv.height)
                     windowManager?.updateViewLayout(overlayView, p)
                 }
                 true
@@ -790,7 +804,7 @@ class PrompterOverlayService : Service() {
                 val touchSlop = resources.displayMetrics.density * 10 // ~10dp
                 if (Math.hypot(dx.toDouble(), dy.toDouble()) < touchSlop) {
                     onRestore() // Tap → restore
-                    false // Allow click listener to also fire
+                    true // Tap consumed; no click listener attached
                 } else {
                     true // Drag → consumed
                 }
@@ -806,7 +820,7 @@ class PrompterOverlayService : Service() {
             val p = overlayParams ?: return false
             val density = resources.displayMetrics.density
 
-            uniformScale = (uniformScale * detector.scaleFactor).coerceIn(minScale, 1.0f)
+            uniformScale = (uniformScale * detector.scaleFactor).coerceIn(minScale, computeMaxScale())
 
             // Resize card
             val newWidth = scaled(origCardWidth).coerceAtLeast((minSizeDp * density).toInt())
@@ -817,12 +831,31 @@ class PrompterOverlayService : Service() {
             // Resize all chrome proportionally
             applyScaleToChrome()
 
+            clampOverlayToScreen(p, newWidth, newHeight)
             windowManager?.updateViewLayout(overlayView, p)
             return true
         }
     }
 
     private fun scaled(dimensionPx: Int): Int = (dimensionPx.toFloat() * uniformScale).toInt()
+
+    // Batas atas skala: kartu boleh tumbuh sampai pas mengisi layar (lebar/tinggi).
+    private fun computeMaxScale(): Float {
+        if (origCardWidth <= 0 || origCardHeight <= 0) return 1.0f
+        val metrics = resources.displayMetrics
+        val ratioWidth = metrics.widthPixels.toFloat() / origCardWidth
+        val ratioHeight = metrics.heightPixels.toFloat() / origCardHeight
+        return maxOf(1.0f, minOf(ratioWidth, ratioHeight))
+    }
+
+    // Geser posisi overlay agar kartu tetap berada di dalam layar setelah resize.
+    private fun clampOverlayToScreen(p: WindowManager.LayoutParams, width: Int, height: Int) {
+        val metrics = resources.displayMetrics
+        val maxX = (metrics.widthPixels - width).coerceAtLeast(0)
+        val maxY = (metrics.heightPixels - height).coerceAtLeast(0)
+        p.x = p.x.coerceIn(0, maxX)
+        p.y = p.y.coerceIn(0, maxY)
+    }
 
     private fun applyScaleToChrome() {
         val density = resources.displayMetrics.density
@@ -865,6 +898,9 @@ class PrompterOverlayService : Service() {
         settingsDragRow?.textSize = origSettingBodyTextSize * uniformScale
         settingsCloseBtn?.textSize = origSettingCloseTextSize * uniformScale
 
+        // Script text
+        scriptView?.setTextSize(TypedValue.COMPLEX_UNIT_SP, fontSizeSp * uniformScale)
+
         // Minimized circle
         val minSize = scaled(origMinCircleSize)
         minimizedCircle?.layoutParams?.apply {
@@ -873,8 +909,34 @@ class PrompterOverlayService : Service() {
         }
     }
 
-    private fun screenWidthDp(): Int {
-        return (resources.displayMetrics.widthPixels / resources.displayMetrics.density).toInt()
+    private fun centerOverlay() {
+        val p = overlayParams ?: return
+        val cv = cardView ?: return
+        val metrics = resources.displayMetrics
+        p.x = ((metrics.widthPixels - cv.width) / 2).coerceAtLeast(0)
+        p.y = ((metrics.heightPixels - cv.height) / 2).coerceAtLeast(0)
+        clampOverlayToScreen(p, cv.width, cv.height)
+        windowManager?.updateViewLayout(overlayView, p)
+    }
+
+    private fun resetOverlayToDefault() {
+        val p = overlayParams ?: return
+        val cv = cardView ?: return
+        val density = resources.displayMetrics.density
+        uniformScale = 1.0f
+
+        val newWidth = origCardWidth.coerceAtLeast((minSizeDp * density).toInt())
+        val newHeight = origCardHeight.coerceAtLeast((minSizeDp * density).toInt())
+        cv.layoutParams.width = newWidth
+        cv.layoutParams.height = newHeight
+
+        applyScaleToChrome()
+
+        val metrics = resources.displayMetrics
+        p.x = ((metrics.widthPixels - newWidth) / 2).coerceAtLeast(0)
+        p.y = ((metrics.heightPixels - newHeight) / 2).coerceAtLeast(0)
+        clampOverlayToScreen(p, newWidth, newHeight)
+        windowManager?.updateViewLayout(overlayView, p)
     }
 
     // Cleanup

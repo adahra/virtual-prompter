@@ -65,15 +65,17 @@ class _PrompterHomePageState extends State<PrompterHomePage> {
       ),
     );
     if (name == null) return;
-    provider.saveScript(name);
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Naskah disimpan.'),
-          duration: Duration(days: 1),
-        ),
-      );
-    }
+    final saved = await provider.saveScript(name);
+    if (!mounted) return;
+    final message = saved
+        ? (provider.feedbackMessage ?? 'Naskah disimpan.')
+        : (provider.feedbackMessage ?? 'Gagal menyimpan naskah.');
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        duration: const Duration(days: 1),
+      ),
+    );
   }
 
   Future<void> _openLibrary() async {

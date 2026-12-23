@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import '../service/overlay_service.dart';
 import '../service/script_file_parser.dart';
 
@@ -37,6 +38,7 @@ class PrompterProvider extends ChangeNotifier {
   bool _isOverlayActive = false;
   String? _feedbackMessage;
   List<ScriptEntry> _savedScripts = const [];
+  bool _libraryLoadFailed = false;
 
   String get scriptText => _scriptText;
   bool get isLoadingFile => _isLoadingFile;
@@ -89,16 +91,26 @@ class PrompterProvider extends ChangeNotifier {
       return;
     }
 
-    final started = await _overlayService.startOverlay(_scriptText);
-    if (!started) {
-      _feedbackMessage =
-          'Izin overlay belum aktif. Silakan aktifkan terlebih dahulu.';
-      notifyListeners();
-      return;
-    }
+    try {
+      final started = await _overlayService.startOverlay(_scriptText);
+      if (!started) {
+        _feedbackMessage =
+            'Izin overlay belum aktif. Silakan aktifkan terlebih dahulu.';
+        notifyListeners();
+        return;
+      }
 
-    _isOverlayActive = true;
-    notifyListeners();
+      _isOverlayActive = true;
+      notifyListeners();
+    } on PlatformException catch (e) {
+      _isOverlayActive = false;
+      _feedbackMessage = e.message ?? 'Gagal memulai overlay.';
+      notifyListeners();
+    } catch (e) {
+      _isOverlayActive = false;
+      _feedbackMessage = 'Gagal memulai overlay: $e';
+      notifyListeners();
+    }
   }
 
   Future<void> updateOverlayScript() async {
@@ -112,15 +124,33 @@ class PrompterProvider extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    await _overlayService.updateScript(_scriptText);
-    _feedbackMessage = 'Naskah overlay diperbarui.';
-    notifyListeners();
+    try {
+      await _overlayService.updateScript(_scriptText);
+      _feedbackMessage = 'Naskah overlay diperbarui.';
+      notifyListeners();
+    } on PlatformException catch (e) {
+      _feedbackMessage = e.message ?? 'Gagal memperbarui naskah overlay.';
+      notifyListeners();
+    } catch (e) {
+      _feedbackMessage = 'Gagal memperbarui naskah overlay: $e';
+      notifyListeners();
+    }
   }
 
   Future<void> stopOverlay() async {
-    await _overlayService.stopOverlay();
-    _isOverlayActive = false;
-    notifyListeners();
+    try {
+      await _overlayService.stopOverlay();
+      _isOverlayActive = false;
+      notifyListeners();
+    } on PlatformException catch (e) {
+      _isOverlayActive = false;
+      _feedbackMessage = e.message ?? 'Gagal menutup overlay.';
+      notifyListeners();
+    } catch (e) {
+      _isOverlayActive = false;
+      _feedbackMessage = 'Gagal menutup overlay: $e';
+      notifyListeners();
+    }
   }
 
   Future<bool> hasManageExternalStorage() {
@@ -135,6 +165,7 @@ class PrompterProvider extends ChangeNotifier {
     final file = await _libraryFile();
     if (file == null || !await file.exists()) {
       _savedScripts = const [];
+      _libraryLoadFailed = false;
       notifyListeners();
       return;
     }
@@ -143,49 +174,80 @@ class PrompterProvider extends ChangeNotifier {
       final decoded = jsonDecode(raw);
       if (decoded is! Map<String, dynamic>) {
         _savedScripts = const [];
+        _libraryLoadFailed = true;
+        _feedbackMessage = 'Gagal memuat library: format tidak valid.';
       } else {
         final list = decoded['scripts'];
         if (list is! List) {
           _savedScripts = const [];
+          _libraryLoadFailed = true;
+          _feedbackMessage = 'Gagal memuat library: format tidak valid.';
         } else {
           _savedScripts = list
               .whereType<Map>()
               .map((e) => ScriptEntry.fromJson(Map<String, dynamic>.from(e)))
               .where((e) => e.name.trim().isNotEmpty)
               .toList();
+          _libraryLoadFailed = false;
+          _feedbackMessage = null; // Clear error on success
         }
       }
-    } catch (_) {
+    } catch (e) {
+      // Preserve corrupt file, don't overwrite. Surface error to user.
       _savedScripts = const [];
+      _libraryLoadFailed = true;
+      _feedbackMessage = 'Gagal memuat library: $e';
     }
     notifyListeners();
   }
 
-  Future<void> saveScript(String name) async {
+  Future<bool> saveScript(String name) async {
     final trimmed = name.trim();
     if (trimmed.isEmpty) {
       _feedbackMessage = 'Nama naskah tidak boleh kosong.';
       notifyListeners();
-      return;
+      return false;
     }
     if (_scriptText.trim().isEmpty) {
       _feedbackMessage = 'Naskah masih kosong.';
       notifyListeners();
-      return;
+      return false;
     }
-    await loadLibrary();
-    final updated = [..._savedScripts.where((e) => e.name != trimmed)];
-    updated.insert(0, ScriptEntry(name: trimmed, text: _scriptText));
-    _savedScripts = updated;
-    await _persistLibrary();
-    _feedbackMessage = 'Naskah disimpan.';
-    notifyListeners();
+    try {
+      await loadLibrary();
+      if (_libraryLoadFailed) {
+        notifyListeners();
+        return false;
+      }
+      final existed = _savedScripts.any((e) => e.name == trimmed);
+      final updated = [..._savedScripts.where((e) => e.name != trimmed)];
+      updated.insert(0, ScriptEntry(name: trimmed, text: _scriptText));
+      _savedScripts = updated;
+      await _persistLibrary();
+      _feedbackMessage = existed ? 'Naskah ditimpa.' : 'Naskah disimpan.';
+      notifyListeners();
+      return true;
+    } catch (e) {
+      _feedbackMessage = 'Gagal menyimpan naskah: $e';
+      notifyListeners();
+      return false;
+    }
   }
 
   Future<void> deleteScript(String name) async {
     await loadLibrary();
+    if (_libraryLoadFailed) {
+      notifyListeners();
+      return;
+    }
+    final before = _savedScripts.length;
     _savedScripts = _savedScripts.where((e) => e.name != name).toList();
     await _persistLibrary();
+    if (_savedScripts.length < before) {
+      _feedbackMessage = 'Naskah dihapus.';
+    } else {
+      _feedbackMessage = 'Naskah tidak ditemukan.';
+    }
     notifyListeners();
   }
 

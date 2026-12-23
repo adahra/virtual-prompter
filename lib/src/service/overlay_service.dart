@@ -1,7 +1,9 @@
 import '../channel/overlay_channel.dart';
 
 class OverlayService {
-  final OverlayChannel _channel = OverlayChannel();
+  OverlayService({OverlayChannel? channel}) : _channel = channel ?? OverlayChannel();
+
+  final OverlayChannel _channel;
 
   Future<bool> startOverlay(String script) async {
     final hasPermission = await _channel.hasPermission();

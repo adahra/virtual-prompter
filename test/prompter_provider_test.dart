@@ -1,8 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:virtual_prompter/src/provider/prompter_provider.dart';
+import 'package:virtual_prompter/src/service/overlay_service.dart';
 
 void main() {
   group('PrompterProvider script library', () {
@@ -95,5 +97,182 @@ void main() {
         isA<Map<String, dynamic>>(),
       );
     });
+
+    test('loadLibrary preserves corrupt library file and surfaces error', () async {
+      final library = File('${tempDir.path}/scripts_library.json');
+      await library.writeAsString('{ not valid json }');
+
+      await provider.loadLibrary();
+
+      expect(provider.savedScripts, isEmpty);
+      expect(provider.feedbackMessage, isNotNull);
+      expect(provider.feedbackMessage, contains('Gagal memuat library'));
+      // File should still exist (not overwritten)
+      expect(await library.exists(), isTrue);
+      expect(await library.readAsString(), '{ not valid json }');
+    });
+
+    test('saveScript refuses to overwrite corrupt library file', () async {
+      final library = File('${tempDir.path}/scripts_library.json');
+      await library.writeAsString('{ not valid json }');
+
+      provider.updateScript('Naskah baru');
+      final saved = await provider.saveScript('Baru');
+
+      expect(saved, isFalse);
+      expect(provider.feedbackMessage, contains('Gagal memuat library'));
+      // Corrupt file must remain untouched
+      expect(await library.exists(), isTrue);
+      expect(await library.readAsString(), '{ not valid json }');
+    });
+
+    test('deleteScript refuses to overwrite corrupt library file', () async {
+      final library = File('${tempDir.path}/scripts_library.json');
+      await library.writeAsString('{ not valid json }');
+
+      await provider.deleteScript('ApaSaja');
+
+      expect(provider.feedbackMessage, contains('Gagal memuat library'));
+      expect(await library.exists(), isTrue);
+      expect(await library.readAsString(), '{ not valid json }');
+    });
+
+    test('loadLibrary with valid JSON works normally', () async {
+      final library = File('${tempDir.path}/scripts_library.json');
+      await library.writeAsString(
+        jsonEncode({'scripts': [{'name': 'Test', 'text': 'Isi'}]}),
+      );
+
+      await provider.loadLibrary();
+
+      expect(provider.savedScripts.length, 1);
+      expect(provider.savedScripts.first.name, 'Test');
+      expect(provider.savedScripts.first.text, 'Isi');
+      expect(provider.feedbackMessage, isNull);
+    });
+
+    test('saveScript overwrite gives feedback', () async {
+      provider.updateScript('Versi 1');
+      await provider.saveScript('Naskah');
+      provider.clearFeedback();
+
+      provider.updateScript('Versi 2');
+      await provider.saveScript('Naskah');
+
+      expect(provider.feedbackMessage, contains('ditimpa'));
+    });
+
+    test('deleteScript gives feedback', () async {
+      provider.updateScript('A');
+      await provider.saveScript('Satu');
+      provider.clearFeedback();
+
+      await provider.deleteScript('Satu');
+
+      expect(provider.feedbackMessage, contains('dihapus'));
+    });
   });
+
+  group('PrompterProvider overlay error handling', () {
+    test('startOverlay catches PlatformException and keeps state safe', () async {
+      final service = FakeOverlayService(
+        throwOnStart: PlatformException(code: 'NO_PERMISSION', message: 'denied'),
+      );
+      final provider = PrompterProvider(overlayService: service);
+      provider.updateScript('Halo');
+
+      await provider.startOverlay();
+
+      expect(provider.isOverlayActive, isFalse);
+      expect(provider.feedbackMessage, isNotNull);
+      expect(provider.feedbackMessage, isNot(contains('belum aktif')));
+    });
+
+    test('startOverlay catches generic exception and keeps state safe', () async {
+      final service = FakeOverlayService(throwOnStart: Exception('boom'));
+      final provider = PrompterProvider(overlayService: service);
+      provider.updateScript('Halo');
+
+      await provider.startOverlay();
+
+      expect(provider.isOverlayActive, isFalse);
+      expect(provider.feedbackMessage, contains('Gagal'));
+    });
+
+    test('updateOverlayScript catches error and does not claim success', () async {
+      final service = FakeOverlayService(
+        startResult: true,
+        throwOnUpdate: PlatformException(code: 'ERR', message: 'fail'),
+      );
+      final provider = PrompterProvider(overlayService: service);
+      provider.updateScript('Halo');
+      await provider.startOverlay();
+      expect(provider.isOverlayActive, isTrue);
+
+      provider.clearFeedback();
+      await provider.updateOverlayScript();
+
+      expect(provider.isOverlayActive, isTrue);
+      expect(provider.feedbackMessage, isNot('Naskah overlay diperbarui.'));
+      expect(provider.feedbackMessage, isNotNull);
+    });
+
+    test('stopOverlay catches error and keeps state safe', () async {
+      final service = FakeOverlayService(
+        startResult: true,
+        throwOnStop: PlatformException(code: 'ERR', message: 'fail'),
+      );
+      final provider = PrompterProvider(overlayService: service);
+      provider.updateScript('Halo');
+      await provider.startOverlay();
+      expect(provider.isOverlayActive, isTrue);
+
+      await provider.stopOverlay();
+
+      expect(provider.isOverlayActive, isFalse);
+      expect(provider.feedbackMessage, isNotNull);
+    });
+  });
+}
+
+class FakeOverlayService extends OverlayService {
+  FakeOverlayService({
+    this.startResult = true,
+    this.throwOnStart,
+    this.throwOnUpdate,
+    this.throwOnStop,
+  });
+
+  final bool startResult;
+  final Object? throwOnStart;
+  final Object? throwOnUpdate;
+  final Object? throwOnStop;
+
+  @override
+  Future<bool> startOverlay(String script) async {
+    final err = throwOnStart;
+    if (err != null) throw err;
+    return startResult;
+  }
+
+  @override
+  Future<void> updateScript(String script) async {
+    final err = throwOnUpdate;
+    if (err != null) throw err;
+  }
+
+  @override
+  Future<void> stopOverlay() async {
+    final err = throwOnStop;
+    if (err != null) throw err;
+  }
+
+  @override
+  Future<bool> hasManageExternalStorage() async => false;
+
+  @override
+  Future<void> requestManageExternalStorage() async {}
+
+  @override
+  Future<String?> getAppFilesDirPath() async => null;
 }

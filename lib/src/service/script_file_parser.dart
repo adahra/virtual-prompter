@@ -33,11 +33,49 @@ String _extension(String filename) {
 }
 
 String _decodeTxt(Uint8List bytes) {
-  try {
-    return utf8.decode(bytes, allowMalformed: true);
-  } catch (_) {
-    return latin1.decode(bytes, allowInvalid: true);
+  if (bytes.isEmpty) return '';
+
+  // Detect BOM and decode accordingly.
+  if (bytes.length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF) {
+    // UTF-8 BOM
+    return utf8.decode(bytes.sublist(3), allowMalformed: true);
   }
+  if (bytes.length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE) {
+    // UTF-16 LE BOM
+    return _decodeUtf16Le(bytes.sublist(2));
+  }
+  if (bytes.length >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF) {
+    // UTF-16 BE BOM
+    return _decodeUtf16Be(bytes.sublist(2));
+  }
+
+  // No BOM: try UTF-8 strictly (no latin1 fallback).
+  try {
+    return utf8.decode(bytes, allowMalformed: false);
+  } on FormatException {
+    // If strict UTF-8 fails, it's likely not UTF-8. Throw clear error.
+    throw const FormatException(
+      'Berkas teks bukan UTF-8 valid. Simpan sebagai UTF-8 (tanpa BOM) atau UTF-16 dengan BOM.',
+    );
+  }
+}
+
+/// Decodes UTF-16 little-endian bytes (no BOM) to a String.
+String _decodeUtf16Le(Uint8List bytes) {
+  final chars = <int>[];
+  for (var i = 0; i + 1 < bytes.length; i += 2) {
+    chars.add(bytes[i] | (bytes[i + 1] << 8));
+  }
+  return String.fromCharCodes(chars);
+}
+
+/// Decodes UTF-16 big-endian bytes (no BOM) to a String.
+String _decodeUtf16Be(Uint8List bytes) {
+  final chars = <int>[];
+  for (var i = 0; i + 1 < bytes.length; i += 2) {
+    chars.add((bytes[i] << 8) | bytes[i + 1]);
+  }
+  return String.fromCharCodes(chars);
 }
 
 String _decodeDocx(Uint8List bytes) {
